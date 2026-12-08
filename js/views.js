@@ -48,7 +48,8 @@ function vHome(b) {
     ${tops.map(f => `<button class="fold" type="button" data-act="go" data-to="#f/${f.id}" data-lp="folder:${f.id}">${ph(folderCover(f))}<p>${esc(f.name)}</p><small>${photosIn(f.id).length}장</small></button>`).join('')}
     <button class="fold add" type="button" data-act="newFolder" data-band="${b}">${icon('plus')}새 폴더</button></div>`
     : emptyCard(`아직 ${bandKo(b)}의 사진이 없어요`, `${bandRange(b)}에 찍은 사진을 가져오면 날짜를 보고 여기로 모아요.`, `<button class="btn gold" type="button" data-act="go" data-to="#import" style="margin:0 auto">${icoPlain('images', '', 'ph-duotone')}사진 가져오기</button>`);
-  return `<section class="view">${header('추억 갤러리', { right: `<button class="ib" type="button" data-act="go" data-to="#settings" aria-label="설정">${icon('gear-six')}</button>` })}
+  const inst = isStandalone() ? '' : `<button class="chip goldf inst" type="button" data-act="install">${icoPlain('download-simple', 's')}앱 설치</button>`;
+  return `<section class="view">${header('추억 갤러리', { right: `<span style="display:flex;gap:8px;align-items:center">${inst}<button class="ib" type="button" data-act="go" data-to="#settings" aria-label="설정">${icon('gear-six')}</button></span>` })}
   ${agesBar(b)}${searchBox()}
   <div class="row"><h2>${bandKo(b)}의 기록 <small>${all.length}장</small></h2><button class="chip goldf" type="button" data-act="newFolder" data-band="${b}">${icoPlain('plus', 's')}폴더 추가</button></div>
   ${tiles}</section>${dock()}`;
@@ -298,7 +299,7 @@ function vGroup(id) {
       <button class="chip goldf" type="button" data-act="addContact" data-id="${g.id}">${icoPlain('address-book', 's')}주소록에서</button>
       <button class="chip" type="button" data-act="addMember" data-id="${g.id}">직접 입력</button></span></div>
     ${!pc ? '<p class="note" style="margin-top:-4px">이 휴대폰은 주소록 창을 바로 열 수 없어, 연락처 파일로 불러와요. ‘주소록에서’를 누르면 방법이 나와요.</p>' : ''}
-    ${g.members.map(m => `<div class="mbr"><span class="ini">${esc((m.name || '?').slice(0, 1))}</span><span class="f">${esc(m.name)}<small>${esc(m.tel || '')}</small></span>
+    ${[...g.members].sort(byName).map(m => `<div class="mbr"><span class="ini">${esc((m.name || '?').slice(0, 1))}</span><span class="f">${esc(m.name)}<small>${esc(m.tel || '')}</small></span>
       <button class="chip" type="button" data-act="delMember" data-id="${g.id}" data-m="${m.id}">빼기</button></div>`).join('') || '<p class="note">구성원이 없어요.</p>'}`}
   </section>${dock('community')}`;
 }
@@ -330,8 +331,8 @@ function vSettings() {
         <button class="chip" type="submit">저장</button></form>
       <div class="sr"><span class="f"><small>여기 넣은 키는 이 휴대폰에만 저장돼요.</small></span><button class="chip" type="button" data-act="ytGuide">발급 방법</button></div></div>
     <div class="set"><h3>앱 설치</h3>
-      <div class="sr"><span class="f">홈 화면에 추가<small>${st.installEvt ? '버튼을 누르면 앱처럼 설치돼요' : '크롬: 메뉴 ⋮ → 홈 화면에 추가 · 아이폰 사파리: 공유 → 홈 화면에 추가'}</small></span>
-        ${st.installEvt ? '<button class="chip goldf" type="button" data-act="install">설치</button>' : ''}</div></div>
+      <div class="sr"><span class="f">홈 화면에 앱 아이콘 만들기<small>${isStandalone() ? '이미 앱으로 열려 있어요' : '누르면 설치하거나, 휴대폰에 맞는 방법을 알려 줘요'}</small></span>
+        ${isStandalone() ? '' : '<button class="chip goldf" type="button" data-act="install">설치</button>'}</div></div>
     <div class="set"><h3>저장 공간</h3>
       <div class="sr"><span class="f">이 휴대폰에 저장된 사진<small data-usage>${st.photos.size}장 · 계산 중…</small></span>
         <button class="chip" type="button" data-act="wipe" style="color:var(--warn)">전체 지우기</button></div>

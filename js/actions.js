@@ -314,7 +314,15 @@ const ACT = {
     S.set({ hidden }); render();
   },
   theme: el => { const t = S.get().theme || {}; S.set({ theme: { t: el.dataset.t, c: el.dataset.c || t.c || '#e7a6a0' } }); applyTheme(); render(); },
-  install: async () => { if (!st.installEvt) return; st.installEvt.prompt(); await st.installEvt.userChoice; st.installEvt = null; render(); },
+  install: async () => {
+    if (st.installEvt) {
+      st.installEvt.prompt();
+      const c = await st.installEvt.userChoice; st.installEvt = null;
+      if (c.outcome === 'accepted') toast('홈 화면에 추억 갤러리 아이콘을 만들었어요');
+      render(); return;
+    }
+    installGuide();
+  },
   wipe: async () => {
     if (!await confirmBox('모든 사진과 설정을 지울까요?', '이 앱에 저장된 사진, 폴더, 모임, 음악, 설정이 모두 지워지고 되돌릴 수 없어요. 휴대폰 갤러리의 원본 사진은 그대로예요.', '모두 지우기', true)) return;
     await DB.clearAll(); S.reset(); location.hash = ''; location.reload();
@@ -430,6 +438,35 @@ async function sendPhotos(ids) {
   } catch (e) { if (e.name !== 'AbortError') toast('보내지 못했어요: ' + e.message); }
 }
 
+/* ── 홈 화면에 앱 아이콘 만들기: 바로 설치가 안 되는 브라우저는 방법 안내 ── */
+function installGuide() {
+  const ua = navigator.userAgent;
+  const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const inApp = /KAKAOTALK|NAVER|Instagram|FBAN|FBAV|Line\//i.test(ua);
+  const samsung = /SamsungBrowser/.test(ua), android = /Android/.test(ua);
+  let title = '홈 화면에 앱 아이콘 만들기', steps;
+  if (inApp) {
+    title = '먼저 다른 브라우저로 열어 주세요';
+    steps = [/KAKAOTALK/i.test(ua) ? '지금은 카카오톡 안에서 열려 있어 설치할 수 없어요' : '지금은 다른 앱 안에서 열려 있어 설치할 수 없어요',
+      `화면 ${ios ? '아래' : '위'}쪽의 <b>⋮</b> 또는 <b>공유</b> 버튼을 눌러요`, `<b>다른 브라우저로 열기</b>(${ios ? '사파리' : '크롬'})를 골라요`, '열린 화면에서 <b>앱 설치</b> 버튼을 다시 눌러요'];
+  } else if (ios) steps = ['화면 아래(또는 주소창 옆)의 <b>공유</b> 버튼(네모에 위 화살표)을 눌러요', '목록을 내려 <b>홈 화면에 추가</b>를 눌러요', '오른쪽 위 <b>추가</b>를 누르면 홈 화면에 아이콘이 생겨요'];
+  else if (samsung) steps = ['주소창의 <b>설치(⬇)</b> 아이콘을 누르거나', '아래 메뉴 <b>≡</b> → <b>현재 페이지 추가</b> → <b>홈 화면</b>을 눌러요'];
+  else if (android) steps = ['오른쪽 위 <b>⋮</b> 메뉴를 눌러요', '<b>앱 설치</b> 또는 <b>홈 화면에 추가</b>를 눌러요', '이미 설치했다면 홈 화면의 <b>추억 갤러리</b> 아이콘으로 열어 주세요'];
+  else steps = ['주소창 오른쪽의 <b>설치</b> 아이콘(모니터에 화살표)을 눌러요', '또는 브라우저 메뉴에서 <b>앱 설치</b> / <b>홈 화면에 추가</b>를 찾아요'];
+  const s = sheet(`<h2>${title}</h2><p class="d">아이콘으로 열면 주소창 없이 일반 앱처럼 쓰고, 사진도 더 안전하게 보관돼요.</p>
+    <ol class="guide">${steps.map(x => `<li>${x}</li>`).join('')}</ol>
+    ${inApp ? `<button class="btn full" type="button" data-copy style="margin-bottom:8px">${icoPlain('copy', '', 'ph-duotone')}앱 주소 복사하기</button>` : ''}
+    <button class="btn gold full" type="button" data-x>알겠어요</button>`);
+  s.el.querySelector('[data-x]').addEventListener('click', () => s.close(null));
+  const cp = s.el.querySelector('[data-copy]');
+  if (cp) cp.addEventListener('click', async () => {
+    const u = location.origin + location.pathname;
+    try { await navigator.clipboard.writeText(u); toast('주소를 복사했어요. 사파리·크롬 주소창에 붙여 넣으세요'); }
+    catch (e) { toast(u, 6000); }
+  });
+}
+window.addEventListener('appinstalled', () => { st.installEvt = null; toast('홈 화면에 추억 갤러리 아이콘을 만들었어요'); render(); });
+
 /* ── 주소록 ──
    안드로이드 크롬: 휴대폰 주소록 창을 바로 엽니다.
    아이폰·삼성 인터넷·PC: 웹앱에 주소록 창이 없어, 연락처 앱에서 내보낸 연락처 파일(.vcf)을 읽습니다. */
@@ -438,10 +475,11 @@ async function pickContacts(multiple) {
   if (canPickContacts()) {
     try {
       const l = await navigator.contacts.select(['name', 'tel'], { multiple });
-      return l.map(c => ({ name: ((c.name && c.name[0]) || (c.tel && c.tel[0]) || '이름 없음').trim(), tel: (c.tel && c.tel[0]) || '' }));
+      return l.map(c => ({ name: ((c.name && c.name[0]) || (c.tel && c.tel[0]) || '이름 없음').trim(), tel: (c.tel && c.tel[0]) || '' })).sort(byName);
     } catch (e) { /* 막혔으면 파일로 */ }
   }
   const list = await contactsFromFile();
+  if (list) list.sort(byName);
   if (!list || !list.length || !multiple || list.length === 1) return list;
   return chooseContacts(list);
 }

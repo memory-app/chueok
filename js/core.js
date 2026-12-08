@@ -155,6 +155,11 @@ async function origURL(id) {
   const r = await DB.get('blobs', id); if (!r) return null;
   return { url: URL.createObjectURL(r.orig || r.full), isOrig: !!r.orig };
 }
+/* 이름 가나다순: 한글 → 영어 → 그 밖의 순서 */
+const nameRank = s => /^[가-힣ㄱ-ㅎ]/.test(s) ? 0 : /^[A-Za-z]/.test(s) ? 1 : 2;
+const byName = (a, b) => nameRank(a.name || '') - nameRank(b.name || '') || (a.name || '').localeCompare(b.name || '', 'ko');
+/* 홈 화면 앱으로 열려 있는지 */
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 /* 유튜브 키: 내가 설정에 넣은 키 → 없으면 앱에 들어 있는 키 */
 const ytKey = () => S.get().ytKey || (window.APP_CONFIG && window.APP_CONFIG.ytKey) || '';
 const hydrate = root => root.querySelectorAll('img[data-th]:not([src]),img[data-full]:not([src])').forEach(im => io.observe(im));

@@ -1,4 +1,4 @@
-/* 추억 갤러리 — 밤하늘 남색 바탕 + 금속 광택(골드·실버·컬러) */
+/* 은하수 — 밤하늘 남색 바탕 + 은하수 + 금속 광택(골드·실버·컬러) */
 :root{
   --night:#0a1330;--night2:#15214a;--ink:#f3ead7;--mute:#b4b9cc;--dim:#80879f;
   --gold:#e3bd72;--gold2:#f6dca2;
@@ -26,11 +26,15 @@ img{-webkit-user-drag:none;user-select:none}
    radial-gradient(1px 1px at 22px 40px,#fff9,transparent 60%),radial-gradient(1.4px 1.4px at 90px 120px,#fffb,transparent 60%),
    radial-gradient(1px 1px at 160px 60px,#fff7,transparent 60%),radial-gradient(1px 1px at 60px 200px,#fff6,transparent 60%),
    radial-gradient(1.2px 1.2px at 140px 170px,#fff8,transparent 60%),
-   radial-gradient(120% 50% at 80% 0%,#22306a 0%,transparent 60%),linear-gradient(180deg,var(--night2),var(--night) 55%,#070d24);
-  background-size:180px 230px,180px 230px,180px 230px,180px 230px,180px 230px,100% 100%,100% 100%;background-attachment:local}
+   radial-gradient(120% 50% at 80% 0%,rgba(34,48,106,.55) 0%,transparent 60%);
+  background-size:180px 230px,180px 230px,180px 230px,180px 230px,180px 230px,100% 100%;background-attachment:local;z-index:1}
+/* 배경 은하수 (js/sky.js가 그림): 화면에 고정, 내용 뒤 */
+.sky{position:fixed;top:0;left:50%;transform:translateX(-50%);width:min(100vw,480px);height:100vh;height:100lvh;z-index:0;pointer-events:none;
+  background:linear-gradient(180deg,var(--night2),var(--night) 55%,#070d24)}
 @media(min-width:520px){
   body{padding:20px 0}
   #app{min-height:calc(100% - 40px);border-radius:36px;box-shadow:0 0 0 8px #000,0 0 0 9.5px rgb(var(--g)/.7),0 30px 80px rgba(0,0,0,.6)}
+  .sky{top:20px;height:calc(100vh - 40px);border-radius:36px}
 }
 .view{flex:1;display:flex;flex-direction:column;padding-bottom:calc(92px + var(--safeB))}
 .view.nodock{padding-bottom:calc(24px + var(--safeB))}
@@ -40,6 +44,12 @@ img{-webkit-user-drag:none;user-select:none}
   background:linear-gradient(180deg,rgba(14,22,52,.96) 70%,rgba(14,22,52,0))}
 .hd h1{margin:0;font:700 20px "Gowun Batang",serif;color:var(--gold2);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hd .sub{font:13px "Noto Sans KR",sans-serif;color:var(--mute);margin-left:6px}
+/* 앱 이름: 맑은 고딕 (윈도우 글꼴이라 휴대폰에선 가장 닮은 Noto Sans KR로 보여요) */
+.hd h1:has(.brand){white-space:normal;overflow:visible}
+.brand{font-family:"Malgun Gothic","맑은 고딕","Noto Sans KR",sans-serif;display:inline;line-height:1.15;letter-spacing:-.2px}
+.brand b{font-size:22px;font-weight:700}
+.brand>span{font-size:14px;font-weight:700}
+.brand .tagline{display:inline-block;white-space:nowrap;font-weight:500;font-size:14px;margin-left:2px;opacity:.92}
 .ib{width:42px;height:42px;border-radius:14px;border:1px solid var(--line);background:var(--panel);display:grid;place-items:center;color:var(--gold2);flex:none;padding:0}
 .ib:disabled{opacity:.4}
 i.i{font-size:21px;line-height:1;display:inline-flex;flex:none}
@@ -166,7 +176,7 @@ i.i{filter:drop-shadow(0 0 3px rgb(var(--g)/.35))}
 .sr small{color:var(--mute);font-size:12.5px;display:block}
 .sr .age{width:38px;height:38px;font-size:13px}
 .sr.hid .age{opacity:.45;border-style:dashed}
-.field{flex:1;height:44px;border-radius:12px;border:1px solid var(--line);background:rgba(0,0,0,.2);display:flex;align-items:center;padding:0 12px}
+.field{flex:1;height:44px;border-radius:12px;border:1px solid var(--line);background:rgba(6,10,28,.62);display:flex;align-items:center;padding:0 12px}
 .field input,.field select,.field textarea{flex:1;width:100%;height:100%;border:0;background:none;outline:none;font-size:16px;color:var(--ink)}
 .field select option{background:#15214a}
 .field.ta,.field.tt{flex:none}

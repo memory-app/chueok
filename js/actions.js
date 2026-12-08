@@ -332,7 +332,7 @@ const ACT = {
     if (st.installEvt) {
       st.installEvt.prompt();
       const c = await st.installEvt.userChoice; st.installEvt = null;
-      if (c.outcome === 'accepted') toast('홈 화면에 추억 갤러리 아이콘을 만들었어요');
+      if (c.outcome === 'accepted') toast('홈 화면에 은하수 아이콘을 만들었어요');
       render(); return;
     }
     installGuide();
@@ -444,7 +444,7 @@ async function sendPhotos(ids) {
       else files.push(await PhotoIO.bake(r.orig || r.full, filterCss(p.edit), base + '.jpg'));
     }
     if (navigator.canShare && navigator.canShare({ files })) {
-      await navigator.share({ files, title: '추억 갤러리' });
+      await navigator.share({ files, title: '은하수' });
     } else {
       files.forEach(f => { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); });
       toast('이 브라우저는 공유창이 없어 사진을 내려받았어요. 휴대폰 크롬·사파리에서는 카톡·문자로 바로 보낼 수 있어요', 4500);
@@ -471,7 +471,7 @@ function installGuide() {
       : [`화면 아래쪽의 <b>공유</b> 버튼을 눌러요`, '<b>사파리로 열기</b>를 골라요', '사파리에서 <b>공유 → 홈 화면에 추가</b>를 눌러요'];
   } else if (ios) steps = ['화면 아래(또는 주소창 옆)의 <b>공유</b> 버튼(네모에 위 화살표)을 눌러요', '목록을 내려 <b>홈 화면에 추가</b>를 눌러요', '오른쪽 위 <b>추가</b>를 누르면 홈 화면에 아이콘이 생겨요'];
   else if (samsung) steps = ['아래 <b>크롬에서 앱 설치하기</b>를 누르거나', '삼성 인터넷에서 바로: 주소창의 <b>설치(⬇)</b> 아이콘, 또는 메뉴 <b>≡</b> → <b>현재 페이지 추가</b> → <b>홈 화면</b>'];
-  else if (android) steps = ['오른쪽 위 <b>⋮</b> 메뉴를 눌러요', '<b>앱 설치</b> 또는 <b>홈 화면에 추가</b>를 눌러요', '이미 설치했다면 홈 화면의 <b>추억 갤러리</b> 아이콘으로 열어 주세요'];
+  else if (android) steps = ['오른쪽 위 <b>⋮</b> 메뉴를 눌러요', '<b>앱 설치</b> 또는 <b>홈 화면에 추가</b>를 눌러요', '이미 설치했다면 홈 화면의 <b>은하수</b> 아이콘으로 열어 주세요'];
   else steps = ['주소창 오른쪽의 <b>설치</b> 아이콘(모니터에 화살표)을 눌러요', '또는 브라우저 메뉴에서 <b>앱 설치</b> / <b>홈 화면에 추가</b>를 찾아요'];
   const s = sheet(`<h2>${title}</h2><p class="d">아이콘으로 열면 주소창 없이 일반 앱처럼 쓰고, 사진도 더 안전하게 보관돼요.</p>
     <ol class="guide">${steps.map(x => `<li>${x}</li>`).join('')}</ol>
@@ -489,7 +489,7 @@ function installGuide() {
     catch (e) { toast(u, 6000); }
   });
 }
-window.addEventListener('appinstalled', () => { st.installEvt = null; toast('홈 화면에 추억 갤러리 아이콘을 만들었어요'); render(); });
+window.addEventListener('appinstalled', () => { st.installEvt = null; toast('홈 화면에 은하수 아이콘을 만들었어요'); render(); });
 /* 카카오톡에서 '크롬에서 앱 설치하기'로 넘어온 경우(?install=1): 설치 창을 띄울 준비가 되면 바로 물어봅니다.
    (설치 창은 손가락으로 누른 뒤에만 열 수 있어 '설치' 버튼 하나를 보여 줍니다) */
 async function installFromLink() {
@@ -499,7 +499,7 @@ async function installFromLink() {
   for (let i = 0; i < 30 && !st.installEvt; i++) await new Promise(r => setTimeout(r, 100));
   if (!st.installEvt) { installGuide(); return; }
   const s = sheet(`<div style="text-align:center"><img src="icons/icon-192.png" alt="" width="72" height="72" style="border-radius:18px;margin:4px auto 10px;display:block">
-    <h2>추억 갤러리를 설치할까요?</h2><p class="d">홈 화면에 아이콘이 생겨 일반 앱처럼 열려요.</p></div>
+    <h2>은하수를 설치할까요?</h2><p class="d">홈 화면에 아이콘이 생겨 일반 앱처럼 열려요.</p></div>
     <button class="btn gold full" type="button" data-go style="margin-bottom:8px">${icoPlain('download-simple', '', 'ph-bold')}앱 설치</button>
     <button class="btn full" type="button" data-x>나중에</button>`, { center: true });
   s.el.querySelector('[data-x]').addEventListener('click', () => s.close(null));
@@ -771,7 +771,7 @@ function ytGuide() {
   const g = sheet(`<h2>무료 YouTube 키 발급 방법</h2><p class="d">구글 계정만 있으면 무료예요. 결제 정보는 넣지 않아도 돼요.</p>
   <ol class="guide">
     <li><a href="https://console.cloud.google.com/" target="_blank" rel="noopener">Google Cloud 콘솔</a>에 구글 계정으로 들어가요.</li>
-    <li>위쪽에서 <b>새 프로젝트</b>를 만들어요 (이름 예: 추억갤러리).</li>
+    <li>위쪽에서 <b>새 프로젝트</b>를 만들어요 (이름 예: 은하수).</li>
     <li>메뉴 <b>API 및 서비스 → 라이브러리</b>에서 <b>YouTube Data API v3</b>를 찾아 <b>사용</b>을 눌러요.</li>
     <li><b>API 및 서비스 → 사용자 인증 정보 → 사용자 인증 정보 만들기 → API 키</b>를 눌러요.</li>
     <li>만들어진 키를 복사해 이 앱 <b>설정 → 유튜브 연결</b>에 붙여 넣고 저장해요.</li>
@@ -785,6 +785,7 @@ function ytGuide() {
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); st.installEvt = e; });
 (async () => {
   applyTheme();
+  try { Sky.paint(); } catch (e) { /* 배경을 못 그려도 앱은 그대로 */ }
   try { await loadAll(); }
   catch (e) { app.innerHTML = `<section class="view nodock">${emptyCard('저장 공간을 열 수 없어요', '사생활 보호(시크릿) 모드에서는 사진을 저장할 수 없어요. 일반 창에서 열어 주세요.')}</section>`; return; }
   render();

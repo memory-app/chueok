@@ -1,5 +1,7 @@
 /* 화면들: 각 함수가 HTML 문자열을 돌려주고, render()가 #app에 넣습니다 */
 
+/* 앱 이름 (홈·All 상단): 좁은 화면에선 부제가 통째로 다음 줄로 내려가요 */
+const BRAND = '<span class="brand" aria-label="은하수: 기억 아카이빙 소셜 앱"><b>은하수</b><span>:</span><span class="tagline">기억 아카이빙 소셜 앱</span></span>';
 const header = (title, opt = {}) => `<header class="hd">
   ${opt.back ? `<button class="ib" type="button" data-act="back" data-to="${opt.back}" aria-label="뒤로">${icon('caret-left')}</button>` : ''}
   <h1 class="gt">${title}${opt.sub ? `<span class="sub">${opt.sub}</span>` : ''}</h1>${opt.right || ''}</header>`;
@@ -49,7 +51,7 @@ function vHome(b) {
     <button class="fold add" type="button" data-act="newFolder" data-band="${b}">${icon('plus')}새 폴더</button></div>`
     : emptyCard(`아직 ${bandKo(b)}의 사진이 없어요`, `${bandRange(b)}에 찍은 사진을 가져오면 날짜를 보고 여기로 모아요.`, `<button class="btn gold" type="button" data-act="go" data-to="#import" style="margin:0 auto">${icoPlain('images', '', 'ph-duotone')}사진 가져오기</button>`);
   const inst = isStandalone() ? '' : `<button class="chip goldf inst" type="button" data-act="install">${icoPlain('download-simple', 's')}앱 설치</button>`;
-  return `<section class="view">${header('추억 갤러리', { right: `<span style="display:flex;gap:8px;align-items:center">${inst}<button class="ib" type="button" data-act="go" data-to="#settings" aria-label="설정">${icon('gear-six')}</button></span>` })}
+  return `<section class="view">${header(BRAND, { right: `<span style="display:flex;gap:8px;align-items:center">${inst}<button class="ib" type="button" data-act="go" data-to="#settings" aria-label="설정">${icon('gear-six')}</button></span>` })}
   ${agesBar(b)}${searchBox()}
   <div class="row"><h2>${bandKo(b)}의 기록 <small>${all.length}장</small></h2><button class="chip goldf" type="button" data-act="newFolder" data-band="${b}">${icoPlain('plus', 's')}폴더 추가</button></div>
   ${tiles}</section>${dock()}`;
@@ -132,7 +134,7 @@ function mergedNames() {
 }
 function vAll() {
   const all = photosOfBand('all'), names = mergedNames();
-  return `<section class="view">${header('추억 갤러리', { right: `<button class="ib" type="button" data-act="go" data-to="#settings" aria-label="설정">${icon('gear-six')}</button>` })}
+  return `<section class="view">${header(BRAND, { right: `<button class="ib" type="button" data-act="go" data-to="#settings" aria-label="설정">${icon('gear-six')}</button>` })}
   ${agesBar('all')}${searchBox()}
   <div class="row"><h2>모든 나이대 <small>${all.length}장</small></h2></div>
   ${all.length ? `<div class="folders"><button class="fold" type="button" data-act="go" data-to="#band/all">${ph(all[0]?.id)}<p>모든 사진</p><small>${all.length}장 · 날짜순</small></button>

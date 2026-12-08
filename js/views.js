@@ -173,7 +173,7 @@ function vSearch(q) {
 
 /* ── 가져오기 ── */
 function vImport() {
-  const s = S.get(), im = st.imp || (st.imp = { files: [], urls: [], running: false, done: null, status: '', prog: 0, autoCls: s.autoCls, autoTxt: s.autoTxt });
+  const s = S.get(), im = st.imp || (st.imp = { files: [], urls: [], running: false, done: null, status: '', prog: 0, autoCls: s.autoCls, autoTxt: s.autoTxt, keepOrig: !!s.keepOrig });
   if (im.done) {
     const d = im.done;
     return `<section class="view nodock">${header('가져오기 완료', { back: '#home' })}
@@ -193,6 +193,7 @@ function vImport() {
     ${n ? '' : '<p class="note">안드로이드는 고르는 창에서 구글 포토 사진도 선택할 수 있어요. 카톡으로 받은 사진은 갤러리의 KakaoTalk 폴더에 있어요.</p>'}
     <button class="opt" type="button" data-act="impOpt" data-k="autoCls"${im.running ? ' disabled' : ''}><span>폴더 자동 분류<small>사진 내용·장소를 보고 폴더를 만들어 넣어요 (무료 AI, 휴대폰 안에서 처리)</small></span><i class="tg" role="switch" aria-checked="${im.autoCls}"></i></button>
     <button class="opt" type="button" data-act="impOpt" data-k="autoTxt"${im.running ? ' disabled' : ''}><span>제목·내용 자동 생성<small>날짜·장소·사진 속 낱말로 문장을 만들어요</small></span><i class="tg" role="switch" aria-checked="${im.autoTxt}"></i></button>
+    <button class="opt" type="button" data-act="impOpt" data-k="keepOrig"${im.running ? ' disabled' : ''}><span>원본도 함께 보관<small>${im.keepOrig ? '사진 1장당 3~5MB를 더 써요' : '끄면 고화질 1장만 보관해 공간을 약 1/7만 써요. 아끼는 사진은 나중에 원본을 따로 넣을 수 있어요'}</small></span><i class="tg" role="switch" aria-checked="${!!im.keepOrig}"></i></button>
     <button class="opt off" type="button" data-act="soon" data-msg="AI 글쓰기는 유료 AI 연결이 필요해 준비 중이에요">${icon('lock-simple', 's')}<span>AI 글쓰기 · 더 자연스러운 문장<small>유료 AI 연결 필요</small></span><span class="tag soon">준비 중</span></button>
     ${!s.home && im.autoCls ? '<p class="note">설정에서 ‘사는 곳’을 정하면 다른 지역에서 찍은 사진을 여행으로 더 잘 구분해요.</p>' : ''}
     ${im.running || im.status ? `<p class="note" data-imp-status>${esc(im.status)}</p><div class="bar"><i data-imp-bar style="width:${im.prog}%"></i></div>` : ''}
@@ -220,7 +221,9 @@ function vPhoto(id, ctx) {
         ${p.region ? `<span>${icon('map-pin', 's')}${esc(p.region)}</span>` : ''}
         <span>${icon('hourglass-medium', 's')}${bandKo(p.band)} (${ageAt(p.takenAt || Date.now())}살 무렵)</span></div>
       <div class="sub" style="margin-bottom:10px">${p.folderIds.map(fid => st.folders.get(fid) ? `<button class="chip" type="button" data-act="go" data-to="#f/${fid}">${icon('folder', 's')}${folderPathText(fid)}</button>` : '').join('') || '<span class="tag soon">폴더 없음 · 미분류</span>'}
-        <button class="chip" type="button" data-act="reband" data-id="${p.id}">${icon('arrows-left-right', 's')}나이대 바꾸기</button></div>
+        <button class="chip" type="button" data-act="reband" data-id="${p.id}">${icon('arrows-left-right', 's')}나이대 바꾸기</button>
+        ${p.keepOrig ? `<button class="chip" type="button" data-act="origDrop" data-id="${p.id}">${icon('file-image', 's')}원본 보관 중 · 빼기</button>`
+          : `<label class="chip" style="cursor:pointer">${icon('file-plus', 's')}원본 넣기<input type="file" accept="image/*" hidden data-orig="${p.id}"></label>`}</div>
       ${si.pub.length || si.shr.length ? `<p class="note" style="margin:0 0 10px">${si.pub.length ? `${icon('eye', 's')} 공개: ${esc(si.pub.join(', '))} ` : ''}${si.shr.length ? `${icon('users-three', 's')} 공유: ${esc(si.shr.join(', '))}` : ''}</p>` : ''}
       <div class="acts" style="margin-bottom:12px">
         <button class="act" type="button" data-act="go" data-to="#edit/${p.id}">${icon('magic-wand')}꾸미기<em>필터·음악</em></button>
@@ -338,11 +341,13 @@ function vSettings() {
     <div class="set"><h3>저장 공간</h3>
       <div class="sr"><span class="f">앱에 보관한 사진<small data-usage>${st.photos.size}장 · 계산 중…</small></span>
         <button class="chip" type="button" data-act="wipe" style="color:var(--warn)">전체 지우기</button></div>
+      <div class="sr"><span class="f">공간 줄이기<small>원본으로 보관 중인 사진을 고화질 보관본으로 바꿔요. ‘원본 보관’을 고른 사진은 그대로 둬요.</small></span>
+        <button class="chip goldf" type="button" data-act="slim">줄이기</button></div>
       <div class="sr"><span class="f">앱 파일·AI 모델<small data-usage-app>계산 중…</small></span></div>
-      <p class="note" style="margin:0 14px 12px">웹앱은 갤러리 사진을 나중에 다시 열 수 없어서, 가져올 때 앱 안에 한 부 보관해요. 폴더에 넣거나 복사해도 사진은 늘지 않아요.</p>
+      <p class="note" style="margin:0 14px 12px">웹앱은 갤러리 사진을 나중에 다시 열 수 없어서, 가져올 때 앱 안에 고화질 보관본 한 부(긴 변 ${PhotoIO.HI_EDGE}, 1장 약 1MB)를 둬요. 폴더에 넣거나 복사해도 사진은 늘지 않아요. 원본 그대로가 필요한 사진은 사진 화면의 ‘원본 넣기’로 따로 넣을 수 있어요.</p>
       <p class="note" style="margin:0 14px 12px">사진은 서버로 보내지 않고 이 브라우저 안에만 저장돼요. 브라우저 데이터를 지우면 사진도 지워지니, 원본은 갤러리에 남겨 두세요.</p></div>
     <div class="set"><h3>만든 재료</h3>
-      <p class="note" style="margin:0 14px 12px">테스트 버전 0.1 · 아이콘 Phosphor Icons (MIT) · 사진 인식 TensorFlow.js (Apache 2.0) · 글꼴 Gowun Batang, Noto Sans KR (OFL)</p></div>
+      <p class="note" style="margin:0 14px 12px">테스트 버전 0.1 · 아이콘 Phosphor Icons (MIT) · 사진 인식 TensorFlow.js (Apache 2.0) · 글꼴 Pretendard, Gowun Batang, Noto Sans KR (OFL)</p></div>
   </section>`;
 }
 

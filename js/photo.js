@@ -70,7 +70,16 @@ window.PhotoIO = (() => {
     im.src = src;
   });
 
-  const toBlob = (cv, q) => new Promise(res => cv.toBlob(res, 'image/jpeg', q));
+  /* 보관 형식: 되는 브라우저는 WebP(같은 화질에 JPEG보다 약 30% 작음), 아니면 JPEG */
+  let fmt = '';
+  const imgType = () => fmt || (fmt = (() => {
+    try { const c = document.createElement('canvas'); c.width = c.height = 2; return c.toDataURL('image/webp').startsWith('data:image/webp') ? 'image/webp' : 'image/jpeg'; }
+    catch (e) { return 'image/jpeg'; }
+  })());
+  const toBlob = (cv, q, type) => new Promise(res => cv.toBlob(res, type || imgType(), q));
+  /* 고화질 보관본의 긴 변. 화면에서 원본과 구별이 어렵고 2배 확대까지 선명.
+     흐릿하게 느껴지면 3840으로 올리면 3배 확대까지 선명해져요(용량 약 2배). */
+  const HI_EDGE = 2560;
 
   function draw(im, max, filter) {
     const w0 = im.naturalWidth, h0 = im.naturalHeight, k = Math.min(1, max / Math.max(w0, h0));
@@ -82,17 +91,28 @@ window.PhotoIO = (() => {
     return cv;
   }
 
-  /* 원본은 그대로 두고, 화면용(긴 변 1600px)과 목록용(긴 변 640px)을 따로 만듭니다.
-     원본: 사진을 눌러 크게 볼 때·보낼 때 / 화면용: 카드·사진 화면 / 목록용: 바둑판·폴더 표지 */
-  async function prepare(file) {
+  /* 사진 1장을 세 가지로 보관합니다 (원본은 '원본도 보관'을 고른 사진만)
+     고화질(hi, 긴 변 2560): 크게 보기·보내기 / 화면용(full, 1280): 카드·사진 화면 / 목록용(thumb, 640): 바둑판·폴더 표지 */
+  async function sizes(im) {
+    const hi = await toBlob(draw(im, HI_EDGE), .85);
+    const full = await toBlob(draw(im, 1280), .82);
+    const thumbCv = draw(im, 640);
+    const thumb = await toBlob(thumbCv, .8);
+    return { hi, full, thumb, thumbCv };
+  }
+  async function prepare(file, keepOrig) {
     const url = URL.createObjectURL(file);
     try {
       const im = await loadImg(url);
-      const full = await toBlob(draw(im, 1600), .9);
-      const thumbCv = draw(im, 640);
-      const thumb = await toBlob(thumbCv, .82);
-      return { orig: file, full, thumb, w: im.naturalWidth, h: im.naturalHeight, img: im, thumbCv };
+      const s = await sizes(im);
+      return { orig: keepOrig ? file : null, ...s, w: im.naturalWidth, h: im.naturalHeight, img: im };
     } finally { setTimeout(() => URL.revokeObjectURL(url), 30000); }
+  }
+  /* 보관된 원본(또는 큰 그림)을 새 방식(고화질·화면용·목록용)으로 줄이기 — '공간 줄이기'용 */
+  async function shrink(blob) {
+    const url = URL.createObjectURL(blob);
+    try { const im = await loadImg(url); const s = await sizes(im); delete s.thumbCv; return { ...s, w: im.naturalWidth, h: im.naturalHeight }; }
+    finally { URL.revokeObjectURL(url); }
   }
 
   /* 꾸미기(필터·밝기)를 실제 사진에 입혀서 파일로 만들기 — 보내기용 */
@@ -101,10 +121,10 @@ window.PhotoIO = (() => {
     try {
       const im = await loadImg(url);
       const cv = draw(im, 4096, filterCss && filterCss !== 'none' ? filterCss : '');
-      const b = await toBlob(cv, .92);
+      const b = await toBlob(cv, .92, 'image/jpeg');   /* 보내는 사진은 어디서나 열리는 JPEG */
       return new File([b], name, { type: 'image/jpeg' });
     } finally { URL.revokeObjectURL(url); }
   }
 
-  return { readExif, prepare, bake, loadImg };
+  return { readExif, prepare, shrink, bake, loadImg, HI_EDGE };
 })();

@@ -30,16 +30,16 @@
       const [x, y] = at(t, off), rad = band * (.18 + r() * .55);
       const core = Math.exp(-Math.pow((t - L * .18) / (L * .32), 2));       /* 은하 중심부는 더 밝고 따뜻하게 */
       const col = core > .55 && r() < .6 ? tints[2] : tints[Math.floor(r() * tints.length)];
-      const a = (.03 + r() * .05) * (.6 + core * 1.1);
+      const a = (.008 + r() * .014) * (.7 + core * .6);   /* 은은하게: 눈부시지 않도록 아주 옅게 */
       const g = c.createRadialGradient(x, y, 0, x, y, rad);
       g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(1, `rgba(${col},0)`);
       c.fillStyle = g; c.fillRect(x - rad, y - rad, rad * 2, rad * 2);
     }
     /* 2) 띠 안의 촘촘한 별 */
-    for (let i = 0; i < 3400; i++) {
+    for (let i = 0; i < 1500; i++) {
       const t = (r() * 2 - 1) * L, off = gauss(r) * band * .3;
       const [x, y] = at(t, off), s = r() < .96 ? .35 + r() * .55 : .9 + r() * .7;
-      c.fillStyle = `rgba(255,255,255,${.18 + r() * .55})`;
+      c.fillStyle = `rgba(230,236,255,${.08 + r() * .3})`;
       c.beginPath(); c.arc(x, y, s, 0, 7); c.fill();
     }
     /* 3) 어두운 먼지 띠 (띠 한가운데를 따라 갈라지는 무늬) */
@@ -49,22 +49,22 @@
       const [x, y] = at(t, off), rx = band * (.12 + r() * .3), ry = rx * (.18 + r() * .25);
       c.save(); c.translate(x, y); c.rotate(ang + (r() - .5) * .5); c.scale(1, ry / rx);
       const g = c.createRadialGradient(0, 0, 0, 0, 0, rx);
-      g.addColorStop(0, `rgba(6,9,26,${.16 + r() * .16})`); g.addColorStop(1, 'rgba(6,9,26,0)');
+      g.addColorStop(0, `rgba(6,9,26,${.05 + r() * .06})`); g.addColorStop(1, 'rgba(6,9,26,0)');
       c.fillStyle = g; c.beginPath(); c.arc(0, 0, rx, 0, 7); c.fill(); c.restore();
     }
     /* 4) 하늘 전체의 별 + 반짝이는 큰 별 몇 개 */
     c.globalCompositeOperation = 'lighter';
     for (let i = 0; i < 420; i++) {
       const x = r() * W, y = r() * H, s = .3 + r() * .8;
-      c.fillStyle = `rgba(${r() < .2 ? '255,236,214' : r() < .3 ? '206,222,255' : '255,255,255'},${.2 + r() * .6})`;
+      c.fillStyle = `rgba(${r() < .2 ? "255,236,214" : r() < .3 ? "206,222,255" : "255,255,255"},${.1 + r() * .4})`;
       c.beginPath(); c.arc(x, y, s, 0, 7); c.fill();
     }
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 3; i++) {
       const x = r() * W, y = r() * H, rad = 4 + r() * 6;
       const g = c.createRadialGradient(x, y, 0, x, y, rad);
-      g.addColorStop(0, 'rgba(255,255,255,.9)'); g.addColorStop(.12, 'rgba(220,230,255,.35)'); g.addColorStop(1, 'rgba(200,215,255,0)');
+      g.addColorStop(0, 'rgba(255,255,255,.55)'); g.addColorStop(.12, 'rgba(220,230,255,.16)'); g.addColorStop(1, 'rgba(200,215,255,0)');
       c.fillStyle = g; c.fillRect(x - rad, y - rad, rad * 2, rad * 2);
-      c.fillStyle = 'rgba(255,255,255,.25)'; c.fillRect(x - rad * 1.4, y - .4, rad * 2.8, .8); c.fillRect(x - .4, y - rad * 1.4, .8, rad * 2.8);
+      c.fillStyle = 'rgba(255,255,255,.1)'; c.fillRect(x - rad * 1.4, y - .4, rad * 2.8, .8); c.fillRect(x - .4, y - rad * 1.4, .8, rad * 2.8);
     }
     c.globalCompositeOperation = 'source-over';
   }

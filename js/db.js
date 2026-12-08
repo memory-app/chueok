@@ -57,7 +57,7 @@ window.DB = (() => {
 /* 작은 설정값은 localStorage (생년월, 나이대, 색상, 유튜브 키) */
 window.Settings = (() => {
   const KEY = 'chueok-settings';
-  const def = { birthY: null, birthM: null, bands: [], hidden: [], home: '', theme: { t: 'gold', c: '#e7a6a0' }, ytKey: '', autoCls: true, autoTxt: true };
+  const def = { birthY: null, birthM: null, bands: [], hidden: [], home: '', theme: { t: 'gold', c: '#e7a6a0' }, ytKey: '', autoCls: true, autoTxt: true, keepOrig: false };
   let s;
   try { s = Object.assign({}, def, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { s = Object.assign({}, def); }
   return {

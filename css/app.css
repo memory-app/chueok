@@ -44,12 +44,15 @@ img{-webkit-user-drag:none;user-select:none}
   background:linear-gradient(180deg,rgba(14,22,52,.96) 70%,rgba(14,22,52,0))}
 .hd h1{margin:0;font:700 20px "Gowun Batang",serif;color:var(--gold2);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hd .sub{font:13px "Noto Sans KR",sans-serif;color:var(--mute);margin-left:6px}
-/* 앱 이름: 맑은 고딕 (윈도우 글꼴이라 휴대폰에선 가장 닮은 Noto Sans KR로 보여요) */
-.hd h1:has(.brand){white-space:normal;overflow:visible}
-.brand{font-family:"Malgun Gothic","맑은 고딕","Noto Sans KR",sans-serif;display:inline;line-height:1.15;letter-spacing:-.2px}
-.brand b{font-size:22px;font-weight:700}
-.brand>span{font-size:14px;font-weight:700}
-.brand .tagline{display:inline-block;white-space:nowrap;font-weight:500;font-size:14px;margin-left:2px;opacity:.92}
+/* 앱 이름: Pretendard(무료 글꼴, 모든 기기에서 같은 모양) · 앞뒤 같은 크기 · 반짝이는 금속 광택 */
+.hd h1:has(.brand){white-space:normal;overflow:visible;filter:drop-shadow(0 0 8px rgb(var(--g)/.45));
+  background:linear-gradient(105deg,transparent 38%,rgba(255,255,255,.95) 49%,rgba(255,255,255,.95) 51%,transparent 62%),var(--metalText);
+  background-size:280% 100%,100% 100%;background-repeat:no-repeat;-webkit-background-clip:text;background-clip:text;color:transparent;
+  animation:brandShine 4.8s ease-in-out infinite}
+@keyframes brandShine{0%,35%{background-position:130% 0,0 0}75%,100%{background-position:-30% 0,0 0}}
+.brand{font-family:"Pretendard Variable",Pretendard,"Noto Sans KR",sans-serif;display:inline;line-height:1.22;letter-spacing:-.3px;font-size:19px;font-weight:800}
+.brand b{font-weight:800}
+.brand .tagline{display:inline-block;white-space:nowrap;margin-left:3px}
 .ib{width:42px;height:42px;border-radius:14px;border:1px solid var(--line);background:var(--panel);display:grid;place-items:center;color:var(--gold2);flex:none;padding:0}
 .ib:disabled{opacity:.4}
 i.i{font-size:21px;line-height:1;display:inline-flex;flex:none}

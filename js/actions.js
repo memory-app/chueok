@@ -52,10 +52,10 @@ function afterRender(r) {
 /* 저장 공간: 사진(원본·화면용·목록용)과 앱 파일·AI 모델을 나눠 보여 줍니다 */
 async function showUsage() {
   const mb = b => b >= 1073741824 ? (b / 1073741824).toFixed(1) + 'GB' : b >= 1048576 ? Math.round(b / 1048576) + 'MB' : Math.max(0.1, b / 1048576).toFixed(1) + 'MB';
-  let photo = 0, orig = 0;
-  try { (await DB.all('blobs')).forEach(b => { const o = b.orig?.size || 0; orig += o; photo += o + (b.full?.size || 0) + (b.thumb?.size || 0); }); } catch (e) {}
+  let photo = 0, orig = 0, nOrig = 0;
+  try { (await DB.all('blobs')).forEach(b => { const o = b.orig?.size || 0; if (o) nOrig++; orig += o; photo += o + (b.hi?.size || 0) + (b.full?.size || 0) + (b.thumb?.size || 0); }); } catch (e) {}
   const a = app.querySelector('[data-usage]');
-  if (a) a.textContent = `${st.photos.size}장 · 약 ${mb(photo)}${orig ? ` (그중 원본 ${mb(orig)})` : ''}`;
+  if (a) a.textContent = `${st.photos.size}장 · 약 ${mb(photo)}${orig ? ` (그중 원본 ${nOrig}장 ${mb(orig)})` : ''}`;
   let cache = 0;
   try {
     const e = await navigator.storage.estimate();
@@ -100,6 +100,7 @@ document.addEventListener('submit', e => {
 app.addEventListener('change', async e => {
   const t = e.target;
   if (t.matches('[data-pick=photos]')) return pickPhotos(t.files);
+  if (t.matches('[data-orig]')) { const f = t.files[0]; t.value = ''; if (f) addOriginal(t.dataset.orig, f); return; }
   if (t.matches('[data-music]')) {
     const file = t.files[0]; if (!file) return;
     const mid = await addMusicFile(file);
@@ -252,6 +253,8 @@ const ACT = {
   impRun: () => runImport(),
   impReset: () => { (st.imp?.urls || []).forEach(u => URL.revokeObjectURL(u)); st.imp = null; render(); },
   viewer: el => openViewer(el.dataset.id),
+  origDrop: el => dropOriginal(el.dataset.id),
+  slim: el => slimStorage(el),
   /* 꾸미기 */
   editF: el => { st.edit.f = el.dataset.f; render(); },
   editNoMusic: () => { st.edit.musicId = null; stopMusic(); render(); },
@@ -441,7 +444,7 @@ async function sendPhotos(ids) {
       const base = ((p.title || '추억') + '_' + fmtDate(p.takenAt).replace(/\./g, '')).replace(/[\\/:*?"<>|\s·]+/g, '_');
       /* 꾸미지 않은 사진은 원본 파일 그대로, 꾸민 사진은 효과를 입혀 보냅니다 */
       if (r.orig && !p.edit) files.push(new File([r.orig], base + (/png/.test(r.orig.type) ? '.png' : /webp/.test(r.orig.type) ? '.webp' : '.jpg'), { type: r.orig.type || 'image/jpeg' }));
-      else files.push(await PhotoIO.bake(r.orig || r.full, filterCss(p.edit), base + '.jpg'));
+      else files.push(await PhotoIO.bake(r.orig || r.hi || r.full, filterCss(p.edit), base + '.jpg'));
     }
     if (navigator.canShare && navigator.canShare({ files })) {
       await navigator.share({ files, title: '은하수' });
@@ -595,6 +598,66 @@ function chooseContacts(list) {
   return s.closed;
 }
 
+/* ── 원본 보관: 사진마다 원본 넣기·빼기, 설정의 '공간 줄이기' ── */
+const sizeText = b => b >= 1073741824 ? (b / 1073741824).toFixed(1) + 'GB' : b >= 1048576 ? Math.round(b / 1048576) + 'MB' : Math.max(0.1, b / 1048576).toFixed(1) + 'MB';
+const dropURLs = id => [st.thumbURL, st.fullURL].forEach(m => { if (m.has(id)) { URL.revokeObjectURL(m.get(id)); m.delete(id); } });
+
+/* 원본 넣기: 갤러리에서 같은 사진을 다시 고르면 크기·촬영 날짜로 같은 사진인지 확인하고 원본을 보관 */
+async function addOriginal(id, file) {
+  const p = st.photos.get(id); if (!p) return;
+  let im, url = URL.createObjectURL(file);
+  try { im = await PhotoIO.loadImg(url); } catch (e) { toast('이 파일은 열 수 없어요'); return; } finally { URL.revokeObjectURL(url); }
+  const ex = await PhotoIO.readExif(file);
+  const sameSize = im.naturalWidth === p.w && im.naturalHeight === p.h;
+  const sameDate = !ex.date || p.dateSource !== 'exif' || Math.abs(ex.date - p.takenAt) < 60000;
+  if (!(sameSize && sameDate) && !await confirmBox('다른 사진 같아요', `고른 사진은 ${im.naturalWidth} × ${im.naturalHeight}${ex.date ? ' · ' + fmtDate(ex.date) : ''}, 이 사진은 ${p.w} × ${p.h} · ${fmtDate(p.takenAt)}이에요. 그래도 원본으로 넣을까요?`, '그래도 넣기')) return;
+  const r = await DB.get('blobs', id) || { id };
+  r.orig = file;
+  await DB.put('blobs', r);
+  p.keepOrig = true; await savePhoto(p);
+  toast(`원본을 보관했어요 (${sizeText(file.size)}). 크게 보기·보내기에 원본 화질이 쓰여요`); render();
+}
+
+/* 원본 빼기: 고화질 보관본만 남기기 (보관본이 없던 예전 사진은 먼저 만들어 둠) */
+async function dropOriginal(id) {
+  const p = st.photos.get(id); if (!p) return;
+  const r = await DB.get('blobs', id);
+  if (!r || !r.orig) { p.keepOrig = false; await savePhoto(p); render(); return; }
+  if (!await confirmBox('원본을 뺄까요?', `고화질 보관본(긴 변 ${PhotoIO.HI_EDGE})만 남겨 ${sizeText(r.orig.size)} 정도를 비워요. 휴대폰 갤러리의 원본은 그대로예요.`, '원본 빼기')) return;
+  await slimOne(r);
+  p.keepOrig = false; await savePhoto(p);
+  toast('원본을 뺐어요. 고화질 보관본으로 보여요'); render();
+}
+
+/* 보관 파일 1개를 새 방식(고화질·화면용·목록용)으로 바꾸고 원본은 지우기. 줄어든 바이트 수를 돌려줌 */
+async function slimOne(r) {
+  const before = (r.orig?.size || 0) + (r.hi?.size || 0) + (r.full?.size || 0) + (r.thumb?.size || 0);
+  let nr;
+  if (r.hi) nr = { id: r.id, hi: r.hi, full: r.full, thumb: r.thumb };   /* 보관본이 이미 있으면 원본만 지움 */
+  else { const s = await PhotoIO.shrink(r.orig || r.full); nr = { id: r.id, hi: s.hi, full: s.full, thumb: s.thumb }; }
+  const after = nr.hi.size + nr.full.size + nr.thumb.size;
+  if (!r.orig && after >= before) return 0;   /* 예전 방식 파일이 오히려 커지면 그대로 둠 */
+  await DB.put('blobs', nr); dropURLs(r.id);
+  return Math.max(0, before - after);
+}
+
+/* 공간 줄이기: '원본 보관'을 고르지 않은 사진의 원본을 고화질 보관본으로 바꾸기 */
+async function slimStorage(btn) {
+  if (btn.disabled) return;
+  const todo = (await DB.all('blobs')).filter(r => { const p = st.photos.get(r.id); return p && !p.keepOrig && r.orig; });
+  if (!todo.length) { toast('줄일 사진이 없어요. 이미 가볍게 보관 중이에요'); return; }
+  const origBytes = todo.reduce((a, r) => a + (r.orig?.size || 0), 0);
+  if (!await confirmBox(`${todo.length}장을 가볍게 바꿀까요?`, `원본${origBytes ? `(약 ${sizeText(origBytes)})` : ''}을 고화질 보관본(긴 변 ${PhotoIO.HI_EDGE})으로 바꿔요. 화면에서는 거의 차이가 없어요. ‘원본 보관’을 고른 사진은 그대로 둬요.`, '줄이기')) return;
+  btn.disabled = true;
+  let saved = 0, done = 0;
+  for (const r of todo) {
+    btn.textContent = `${++done}/${todo.length}`;
+    try { saved += await slimOne(r); } catch (e) { console.warn('공간 줄이기 실패', r.id, e); }
+  }
+  btn.disabled = false; btn.textContent = '줄이기';
+  toast(`${sizeText(saved)}를 비웠어요`); showUsage();
+}
+
 /* ── 사진 크게 보기: 원본 크기, 두 손가락 확대·이동, 두 번 톡 확대 ── */
 async function openViewer(id) {
   const p = st.photos.get(id), o = await origURL(id); if (!p || !o) return;
@@ -602,7 +665,7 @@ async function openViewer(id) {
   v.className = 'viewer'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-modal', 'true'); v.setAttribute('aria-label', '사진 크게 보기');
   const fc = filterCss(p.edit);
   v.innerHTML = `<img alt="${esc(p.title || '사진')}" src="${o.url}" draggable="false"${fc && fc !== 'none' ? ` style="filter:${fc}"` : ''}>
-    <div class="vtop"><span>${o.isOrig ? `원본 ${p.w} × ${p.h}` : '예전에 가져온 사진이라 줄인 크기로 보여요'}</span>
+    <div class="vtop"><span>${o.kind === 'orig' ? `원본 ${p.w} × ${p.h}` : o.kind === 'hi' ? `고화질 보관본 (원본 ${p.w} × ${p.h})` : '예전에 가져온 사진이라 줄인 크기로 보여요'}</span>
       <button class="ib" type="button" data-x aria-label="닫기">${icoPlain('x', '', 'ph-bold')}</button></div>
     <p class="vhint">두 손가락으로 벌려 확대 · 두 번 톡 하면 확대/원래대로</p>`;
   document.body.appendChild(v);
@@ -716,7 +779,7 @@ async function runImport() {
     upd(`사진 정리 중 · ${i + 1} / ${im.files.length}`, Math.round(i / im.files.length * 100));
     try {
       const ex = await PhotoIO.readExif(file);
-      const prep = await PhotoIO.prepare(file);
+      const prep = await PhotoIO.prepare(file, im.keepOrig);
       const takenAt = ex.date || file.lastModified || Date.now();
       const band = bandOf(takenAt); ensureBand(band);
       const reg = AI.region(ex.lat, ex.lng);
@@ -728,7 +791,8 @@ async function runImport() {
         if (im.autoCls) { const fid = assignFolder(p, a); p.folderIds = [fid]; const nm = folderPathText(fid).split(' › ').slice(1).join(' › '); folders[nm] = (folders[nm] || 0) + 1; }
         if (im.autoTxt) { const t = AI.compose(p); p.title = t.title; p.content = t.content; p.autoText = true; }
       }
-      await DB.put('blobs', { id: p.id, orig: prep.orig, full: prep.full, thumb: prep.thumb });
+      await DB.put('blobs', { id: p.id, orig: prep.orig, hi: prep.hi, full: prep.full, thumb: prep.thumb });
+      p.keepOrig = !!prep.orig;
       await savePhoto(p);
       bands[band] = (bands[band] || 0) + 1; if (!ex.date) noDate++; n++;
     } catch (e) { failed++; console.warn(file.name, e); }
@@ -736,7 +800,7 @@ async function runImport() {
   const bl = Object.entries(bands).map(([b, c]) => [+b, c]).sort((a, b) => a[0] - b[0]);
   const goBand = (bl.slice().sort((a, b) => b[1] - a[1])[0] || [curBand()])[0];
   (im.urls || []).forEach(u => URL.revokeObjectURL(u));
-  st.imp = { files: [], urls: [], running: false, status: '', prog: 0, autoCls: im.autoCls, autoTxt: im.autoTxt,
+  st.imp = { files: [], urls: [], running: false, status: '', prog: 0, autoCls: im.autoCls, autoTxt: im.autoTxt, keepOrig: im.keepOrig,
     done: { count: n, bands: bl, folders: Object.entries(folders).sort((a, b) => b[1] - a[1]), noDate, aiFail, goBand } };
   render();
   if (failed) toast(`${failed}장은 열 수 없는 형식이라 건너뛰었어요`, 4000);

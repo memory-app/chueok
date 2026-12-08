@@ -153,7 +153,8 @@ const io = new IntersectionObserver(es => es.forEach(e => {
 /* 원본(없으면 화면용) 그림 주소 — 크게 보기용, 다 보면 해제 */
 async function origURL(id) {
   const r = await DB.get('blobs', id); if (!r) return null;
-  return { url: URL.createObjectURL(r.orig || r.full), isOrig: !!r.orig };
+  const b = r.orig || r.hi || r.full;
+  return { url: URL.createObjectURL(b), kind: r.orig ? 'orig' : r.hi ? 'hi' : 'old' };
 }
 /* 이름 가나다순: 한글 → 영어 → 그 밖의 순서 */
 const nameRank = s => /^[가-힣ㄱ-ㅎ]/.test(s) ? 0 : /^[A-Za-z]/.test(s) ? 1 : 2;

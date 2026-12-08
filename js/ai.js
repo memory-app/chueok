@@ -11,7 +11,7 @@ window.AI = (() => {
   const addScript = src => new Promise((res, rej) => {
     if ([...document.scripts].some(s => s.src === src)) return res();
     const s = document.createElement('script');
-    s.src = src; s.async = false;
+    s.src = src; s.async = false; s.crossOrigin = 'anonymous';
     s.onload = res; s.onerror = () => rej(new Error('불러오기 실패: ' + src));
     document.head.appendChild(s);
   });

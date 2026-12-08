@@ -46,10 +46,24 @@ function render() {
   window.scrollTo(0, sameView ? (scrollMem.get(h) || window.scrollY) : (scrollMem.get(h) || 0));
 }
 function afterRender(r) {
-  if (r === 'settings' && navigator.storage?.estimate) {
-    navigator.storage.estimate().then(e => { const el = app.querySelector('[data-usage]'); if (el) el.textContent = `${st.photos.size}장 · 약 ${Math.round((e.usage || 0) / 1048576)}MB 사용`; });
-  }
+  if (r === 'settings') showUsage();
   if (!S.get().birthY) previewBands();
+}
+/* 저장 공간: 사진(원본·화면용·목록용)과 앱 파일·AI 모델을 나눠 보여 줍니다 */
+async function showUsage() {
+  const mb = b => b >= 1073741824 ? (b / 1073741824).toFixed(1) + 'GB' : b >= 1048576 ? Math.round(b / 1048576) + 'MB' : Math.max(0.1, b / 1048576).toFixed(1) + 'MB';
+  let photo = 0, orig = 0;
+  try { (await DB.all('blobs')).forEach(b => { const o = b.orig?.size || 0; orig += o; photo += o + (b.full?.size || 0) + (b.thumb?.size || 0); }); } catch (e) {}
+  const a = app.querySelector('[data-usage]');
+  if (a) a.textContent = `${st.photos.size}장 · 약 ${mb(photo)}${orig ? ` (그중 원본 ${mb(orig)})` : ''}`;
+  let cache = 0;
+  try {
+    const e = await navigator.storage.estimate();
+    if (e.usageDetails && e.usageDetails.caches != null) cache = e.usageDetails.caches;
+    else for (const k of await caches.keys()) for (const req of await (await caches.open(k)).keys()) { const res = await caches.match(req); if (res) cache += (await res.clone().blob()).size; }
+  } catch (e) {}
+  const b = app.querySelector('[data-usage-app]');
+  if (b) b.textContent = `약 ${mb(cache)} · 화면 파일, 글꼴, 사진 분류 AI(처음 한 번 받아 둠)`;
 }
 window.addEventListener('hashchange', () => { st.cameFromApp = true; render(); });
 

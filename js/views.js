@@ -334,8 +334,10 @@ function vSettings() {
       <div class="sr"><span class="f">홈 화면에 앱 아이콘 만들기<small>${isStandalone() ? '이미 앱으로 열려 있어요' : '누르면 설치하거나, 휴대폰에 맞는 방법을 알려 줘요'}</small></span>
         ${isStandalone() ? '' : '<button class="chip goldf" type="button" data-act="install">설치</button>'}</div></div>
     <div class="set"><h3>저장 공간</h3>
-      <div class="sr"><span class="f">이 휴대폰에 저장된 사진<small data-usage>${st.photos.size}장 · 계산 중…</small></span>
+      <div class="sr"><span class="f">앱에 보관한 사진<small data-usage>${st.photos.size}장 · 계산 중…</small></span>
         <button class="chip" type="button" data-act="wipe" style="color:var(--warn)">전체 지우기</button></div>
+      <div class="sr"><span class="f">앱 파일·AI 모델<small data-usage-app>계산 중…</small></span></div>
+      <p class="note" style="margin:0 14px 12px">웹앱은 갤러리 사진을 나중에 다시 열 수 없어서, 가져올 때 앱 안에 한 부 보관해요. 폴더에 넣거나 복사해도 사진은 늘지 않아요.</p>
       <p class="note" style="margin:0 14px 12px">사진은 서버로 보내지 않고 이 브라우저 안에만 저장돼요. 브라우저 데이터를 지우면 사진도 지워지니, 원본은 갤러리에 남겨 두세요.</p></div>
     <div class="set"><h3>만든 재료</h3>
       <p class="note" style="margin:0 14px 12px">테스트 버전 0.1 · 아이콘 Phosphor Icons (MIT) · 사진 인식 TensorFlow.js (Apache 2.0) · 글꼴 Gowun Batang, Noto Sans KR (OFL)</p></div>

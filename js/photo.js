@@ -82,15 +82,16 @@ window.PhotoIO = (() => {
     return cv;
   }
 
-  /* 저장용(긴 변 2048px)과 목록용(긴 변 480px) 두 가지로 줄입니다 */
+  /* 원본은 그대로 두고, 화면용(긴 변 1600px)과 목록용(긴 변 640px)을 따로 만듭니다.
+     원본: 사진을 눌러 크게 볼 때·보낼 때 / 화면용: 카드·사진 화면 / 목록용: 바둑판·폴더 표지 */
   async function prepare(file) {
     const url = URL.createObjectURL(file);
     try {
       const im = await loadImg(url);
-      const full = await toBlob(draw(im, 2048), .88);
-      const thumbCv = draw(im, 480);
-      const thumb = await toBlob(thumbCv, .8);
-      return { full, thumb, w: im.naturalWidth, h: im.naturalHeight, img: im, thumbCv };
+      const full = await toBlob(draw(im, 1600), .9);
+      const thumbCv = draw(im, 640);
+      const thumb = await toBlob(thumbCv, .82);
+      return { orig: file, full, thumb, w: im.naturalWidth, h: im.naturalHeight, img: im, thumbCv };
     } finally { setTimeout(() => URL.revokeObjectURL(url), 30000); }
   }
 

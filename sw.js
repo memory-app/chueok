@@ -1,6 +1,6 @@
 /* 앱 화면 파일을 기억해 두어 빨리 열리게 합니다. 사진은 IndexedDB에 따로 저장돼요. */
-const CACHE = 'chueok-v1';
-const SHELL = ['./', 'index.html', 'css/app.css', 'js/db.js', 'js/photo.js', 'js/ai.js', 'js/core.js', 'js/views.js', 'js/actions.js',
+const CACHE = 'chueok-v2';
+const SHELL = ['./', 'index.html', 'css/app.css', 'js/config.js', 'js/db.js', 'js/photo.js', 'js/ai.js', 'js/core.js', 'js/views.js', 'js/actions.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {

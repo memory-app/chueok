@@ -30,7 +30,7 @@ function render() {
     case 'import': html = vImport(); break;
     case 'photo': html = vPhoto(a, b); break;
     case 'edit': html = vEdit(a); break;
-    case 'community': html = vCommunity(); if (S.get().ytKey && !st.yt[st.ytTab]) loadYT(st.ytTab); break;
+    case 'community': html = vCommunity(); if (ytKey() && !st.yt[st.ytTab]) loadYT(st.ytTab); break;
     case 'group': {
       const g = st.groups.get(a);
       if (g && g.unseen) { g.unseen = 0; saveGroup(g); }
@@ -237,6 +237,7 @@ const ACT = {
   impOpt: el => { const k = el.dataset.k; st.imp[k] = !st.imp[k]; S.set({ [k]: st.imp[k] }); render(); },
   impRun: () => runImport(),
   impReset: () => { (st.imp?.urls || []).forEach(u => URL.revokeObjectURL(u)); st.imp = null; render(); },
+  viewer: el => openViewer(el.dataset.id),
   /* 꾸미기 */
   editF: el => { st.edit.f = el.dataset.f; render(); },
   editNoMusic: () => { st.edit.musicId = null; stopMusic(); render(); },
@@ -250,9 +251,24 @@ const ACT = {
   newGroup: async () => {
     const kind = await listPick('무엇을 만들까요?', '', [{ k: 'group', label: '모임', small: '대학동창, 동호회처럼 여러 명', icon: 'users-three' }, { k: 'person', label: '개인', small: '친구 한 명', icon: 'user' }]);
     if (!kind) return;
-    const name = await promptBox(kind === 'group' ? '모임 이름' : '친구 이름', kind === 'group' ? '예: 대학동창, 등산 동호회' : '예: 친구A', ''); if (!name) return;
+    let name, members = [];
+    if (kind === 'person') {
+      const how = await listPick('친구를 어떻게 넣을까요?', '', [{ k: 'book', label: '주소록에서 고르기', small: '이름·번호를 그대로 가져와요', icon: 'address-book' }, { k: 'type', label: '직접 입력', icon: 'pencil-simple' }]);
+      if (!how) return;
+      if (how === 'book') {
+        const list = await pickContacts(false); if (!list || !list.length) return;
+        let c = list[0];
+        if (list.length > 1) {
+          const k = await listPick('누구를 넣을까요?', '', list.slice(0, 50).map((x, i) => ({ k: String(i), label: x.name, small: x.tel, icon: 'user' }))); if (k == null) return;
+          c = list[+k];
+        }
+        name = c.name; members = [{ id: uid(), name: c.name, tel: c.tel }];
+      }
+    }
+    if (!name) name = await promptBox(kind === 'group' ? '모임 이름' : '친구 이름', kind === 'group' ? '예: 대학동창, 등산 동호회' : '예: 친구A', '');
+    if (!name) return;
     const ch = await listPick('새 소식 알림 모양', '공개·공유가 생기면 폴더에 이 아이콘과 숫자가 떠요.', [{ k: 'kakao', label: '카톡 모양', icon: 'chat-circle-dots' }, { k: 'sms', label: '문자 모양', icon: 'chat-text' }]);
-    const g = { id: uid(), name, kind, channel: ch || 'kakao', members: [], unseen: 0, createdAt: Date.now() };
+    const g = { id: uid(), name, kind, channel: ch || 'kakao', members, unseen: 0, createdAt: Date.now() };
     await saveGroup(g); go('#group/' + g.id);
   },
   addMember: async el => {
@@ -263,11 +279,11 @@ const ACT = {
   },
   addContact: async el => {
     const g = st.groups.get(el.dataset.id);
-    try {
-      const list = await navigator.contacts.select(['name', 'tel'], { multiple: true });
-      list.forEach(c => g.members.push({ id: uid(), name: (c.name && c.name[0]) || '이름 없음', tel: (c.tel && c.tel[0]) || '' }));
-      await saveGroup(g); render(); if (list.length) toast(`${list.length}명을 넣었어요`);
-    } catch (e) { toast('주소록을 열 수 없어요. 직접 입력해 주세요'); }
+    const list = await pickContacts(true); if (!list || !list.length) return;
+    const have = new Set(g.members.map(m => m.name + '|' + m.tel));
+    const add = list.filter(c => !have.has(c.name + '|' + c.tel));
+    add.forEach(c => g.members.push({ id: uid(), name: c.name, tel: c.tel }));
+    await saveGroup(g); render(); toast(add.length ? `${add.length}명을 넣었어요` : '이미 들어 있는 사람이에요');
   },
   delMember: async el => {
     const g = st.groups.get(el.dataset.id), m = g.members.find(x => x.id === el.dataset.m);
@@ -400,8 +416,10 @@ async function sendPhotos(ids) {
     const files = [];
     for (const id of ids) {
       const p = st.photos.get(id), r = await DB.get('blobs', id); if (!r) continue;
-      const nm = ((p.title || '추억') + '_' + fmtDate(p.takenAt).replace(/\./g, '')).replace(/[\\/:*?"<>|\s·]+/g, '_') + '.jpg';
-      files.push(await PhotoIO.bake(r.full, filterCss(p.edit), nm));
+      const base = ((p.title || '추억') + '_' + fmtDate(p.takenAt).replace(/\./g, '')).replace(/[\\/:*?"<>|\s·]+/g, '_');
+      /* 꾸미지 않은 사진은 원본 파일 그대로, 꾸민 사진은 효과를 입혀 보냅니다 */
+      if (r.orig && !p.edit) files.push(new File([r.orig], base + (/png/.test(r.orig.type) ? '.png' : /webp/.test(r.orig.type) ? '.webp' : '.jpg'), { type: r.orig.type || 'image/jpeg' }));
+      else files.push(await PhotoIO.bake(r.orig || r.full, filterCss(p.edit), base + '.jpg'));
     }
     if (navigator.canShare && navigator.canShare({ files })) {
       await navigator.share({ files, title: '추억 갤러리' });
@@ -410,6 +428,157 @@ async function sendPhotos(ids) {
       toast('이 브라우저는 공유창이 없어 사진을 내려받았어요. 휴대폰 크롬·사파리에서는 카톡·문자로 바로 보낼 수 있어요', 4500);
     }
   } catch (e) { if (e.name !== 'AbortError') toast('보내지 못했어요: ' + e.message); }
+}
+
+/* ── 주소록 ──
+   안드로이드 크롬: 휴대폰 주소록 창을 바로 엽니다.
+   아이폰·삼성 인터넷·PC: 웹앱에 주소록 창이 없어, 연락처 앱에서 내보낸 연락처 파일(.vcf)을 읽습니다. */
+const canPickContacts = () => 'contacts' in navigator && 'ContactsManager' in window;
+async function pickContacts(multiple) {
+  if (canPickContacts()) {
+    try {
+      const l = await navigator.contacts.select(['name', 'tel'], { multiple });
+      return l.map(c => ({ name: ((c.name && c.name[0]) || (c.tel && c.tel[0]) || '이름 없음').trim(), tel: (c.tel && c.tel[0]) || '' }));
+    } catch (e) { /* 막혔으면 파일로 */ }
+  }
+  const list = await contactsFromFile();
+  if (!list || !list.length || !multiple || list.length === 1) return list;
+  return chooseContacts(list);
+}
+function contactsFromFile() {
+  const ua = navigator.userAgent;
+  const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const samsung = /SamsungBrowser/.test(ua), android = /Android/.test(ua);
+  const why = ios ? '아이폰은 웹앱이 주소록을 직접 열 수 없게 막혀 있어요. 연락처를 파일로 저장한 뒤 불러오면 돼요.'
+    : samsung ? '삼성 인터넷은 주소록 창을 지원하지 않아요. <b>크롬</b>으로 이 앱을 열면 주소록에서 바로 고를 수 있어요. 아니면 연락처를 파일로 불러오세요.'
+    : android ? '이 브라우저는 주소록 창을 지원하지 않아요. <b>크롬</b>으로 열면 바로 고를 수 있어요. 아니면 연락처를 파일로 불러오세요.'
+    : '컴퓨터에서는 주소록 창이 없어요. 연락처를 파일(.vcf)로 내보내 불러오세요.';
+  const how = ios ? ['<b>연락처</b> 앱에서 사람을 눌러요', '아래 <b>연락처 공유</b> → <b>파일에 저장</b>', '여기서 <b>연락처 파일 고르기</b> → 저장한 파일 선택', '여러 명은 연락처 앱의 <b>목록</b>을 길게 눌러 <b>내보내기</b>로 한 번에 저장할 수 있어요']
+    : ['<b>연락처</b> 앱에서 사람을 고르고 <b>공유</b>를 눌러요', '<b>파일(VCF)로 공유</b> 또는 <b>내 파일에 저장</b>을 골라요', '여기서 <b>연락처 파일 고르기</b> → 저장한 .vcf 파일 선택'];
+  return new Promise(res => {
+    const s = sheet(`<h2>주소록에서 불러오기</h2><p class="d">${why}</p>
+      <ol class="guide">${how.map(x => `<li>${x}</li>`).join('')}</ol>
+      <label class="btn gold full" style="cursor:pointer">${icoPlain('address-book', '', 'ph-duotone')}연락처 파일(.vcf) 고르기
+        <input type="file" accept=".vcf,text/vcard,text/x-vcard,text/directory" multiple hidden data-vcf></label>
+      <button class="btn full" type="button" data-x style="margin-top:8px">닫기</button>`);
+    s.el.querySelector('[data-x]').addEventListener('click', () => s.close(null));
+    s.el.querySelector('[data-vcf]').addEventListener('change', async e => {
+      const txt = (await Promise.all([...e.target.files].map(f => f.text()))).join('\n');
+      const list = parseVCF(txt);
+      if (!list.length) { toast('파일에서 연락처를 찾지 못했어요. .vcf 파일인지 확인해 주세요'); return; }
+      s.close(list);
+    });
+    s.closed.then(res);
+  });
+}
+/* 연락처 파일(vCard) 읽기: 이름(FN, 없으면 N)과 첫 번째 전화번호 */
+function parseVCF(txt) {
+  const qp = v => { const b = []; for (let i = 0; i < v.length; i++) { if (v[i] === '=' && /^[0-9A-Fa-f]{2}$/.test(v.substr(i + 1, 2))) { b.push(parseInt(v.substr(i + 1, 2), 16)); i += 2; } else b.push(v.charCodeAt(i) & 255); } return new TextDecoder().decode(new Uint8Array(b)); };
+  const raw = txt.replace(/\r\n?/g, '\n').split('\n'), lines = [];
+  for (const ln of raw) {
+    const prev = lines[lines.length - 1];
+    if (prev != null && /^[ \t]/.test(ln)) lines[lines.length - 1] = prev + ln.slice(1);              /* 접힌 줄 잇기 */
+    else if (prev != null && /QUOTED-PRINTABLE/i.test(prev.split(':')[0]) && prev.endsWith('=')) lines[lines.length - 1] = prev.slice(0, -1) + ln;
+    else lines.push(ln);
+  }
+  const out = []; let cur = null;
+  const unesc = v => v.replace(/\\([,;\\])/g, '$1').replace(/\\n/gi, ' ').trim();
+  for (const ln of lines) {
+    if (/^BEGIN:VCARD/i.test(ln)) { cur = { fn: '', n: '', tel: '' }; continue; }
+    if (/^END:VCARD/i.test(ln)) { if (cur) { const name = cur.fn || cur.n; if (name || cur.tel) out.push({ name: name || cur.tel, tel: cur.tel }); } cur = null; continue; }
+    if (!cur) continue;
+    const i = ln.indexOf(':'); if (i < 0) continue;
+    const key = ln.slice(0, i), K = key.toUpperCase().replace(/^ITEM\d+\./, ''), val0 = ln.slice(i + 1);
+    const val = /QUOTED-PRINTABLE/i.test(key) ? qp(val0) : val0;
+    if (/^FN([;:]|$)/.test(K)) cur.fn = unesc(val);
+    else if (/^N([;:]|$)/.test(K)) {
+      const [fam = '', giv = ''] = val.split(';').map(unesc);
+      cur.n = /[가-힣]/.test(fam + giv) ? (fam + giv) : [giv, fam].filter(Boolean).join(' ');
+    } else if (/^TEL([;:]|$)/.test(K) && !cur.tel) cur.tel = val.replace(/^tel:/i, '').trim();
+  }
+  return out;
+}
+/* 파일에 여러 명이 있으면 넣을 사람 고르기 */
+function chooseContacts(list) {
+  const s = sheet(`<h2>넣을 사람 고르기 <small style="font-size:13px;color:var(--mute)">${list.length}명</small></h2>
+    <div class="field" style="margin:0 0 10px"><input type="search" placeholder="이름·번호로 찾기" data-q aria-label="연락처 찾기"></div>
+    <div class="list" style="max-height:46vh;overflow:auto">${list.map((c, i) => `<label class="li" data-i="${i}"><input type="checkbox" value="${i}" style="width:20px;height:20px;accent-color:rgb(var(--g))"><span class="f">${esc(c.name)}<small>${esc(c.tel)}</small></span></label>`).join('')}</div>
+    <div class="btns" style="padding:10px 0 0"><button class="btn" type="button" data-x="0">취소</button><button class="btn gold" type="button" data-x="1">넣기</button></div>`);
+  s.el.querySelector('[data-q]').addEventListener('input', e => {
+    const q = e.target.value.trim();
+    s.el.querySelectorAll('[data-i]').forEach(l => { const c = list[+l.dataset.i]; l.style.display = !q || c.name.includes(q) || c.tel.includes(q) ? '' : 'none'; });
+  });
+  s.el.addEventListener('click', e => {
+    const b = e.target.closest('[data-x]'); if (!b) return;
+    if (b.dataset.x === '0') return s.close(null);
+    const picked = [...s.el.querySelectorAll('input[type=checkbox]:checked')].map(x => list[+x.value]);
+    if (!picked.length) return toast('한 명 이상 골라 주세요');
+    s.close(picked);
+  });
+  return s.closed;
+}
+
+/* ── 사진 크게 보기: 원본 크기, 두 손가락 확대·이동, 두 번 톡 확대 ── */
+async function openViewer(id) {
+  const p = st.photos.get(id), o = await origURL(id); if (!p || !o) return;
+  const v = document.createElement('div');
+  v.className = 'viewer'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-modal', 'true'); v.setAttribute('aria-label', '사진 크게 보기');
+  const fc = filterCss(p.edit);
+  v.innerHTML = `<img alt="${esc(p.title || '사진')}" src="${o.url}" draggable="false"${fc && fc !== 'none' ? ` style="filter:${fc}"` : ''}>
+    <div class="vtop"><span>${o.isOrig ? `원본 ${p.w} × ${p.h}` : '예전에 가져온 사진이라 줄인 크기로 보여요'}</span>
+      <button class="ib" type="button" data-x aria-label="닫기">${icoPlain('x', '', 'ph-bold')}</button></div>
+    <p class="vhint">두 손가락으로 벌려 확대 · 두 번 톡 하면 확대/원래대로</p>`;
+  document.body.appendChild(v);
+  const img = v.querySelector('img');
+  let s = 1, tx = 0, ty = 0, start = null, lastTap = 0;
+  const pts = new Map();
+  const apply = anim => { img.style.transition = anim ? 'transform .22s ease' : 'none'; img.style.transform = `translate(${tx}px,${ty}px) scale(${s})`; };
+  const center = () => [v.clientWidth / 2, v.clientHeight / 2];
+  /* 손가락 위치(x,y)에 있는 그림 지점이 그대로 손가락 아래에 머물도록 배율 ns로 바꾸기 */
+  const zoomAt = (x, y, ns, from) => { const [cx, cy] = center(); const ix = (x - cx - from.tx) / from.s, iy = (y - cy - from.ty) / from.s; s = ns; tx = x - cx - ix * ns; ty = y - cy - iy * ns; };
+  const clampPan = () => {
+    const w = img.offsetWidth * s, h = img.offsetHeight * s, mx = Math.max(0, (w - v.clientWidth) / 2), my = Math.max(0, (h - v.clientHeight) / 2);
+    tx = Math.min(mx, Math.max(-mx, tx)); ty = Math.min(my, Math.max(-my, ty));
+  };
+  const begin = () => {
+    const a = [...pts.values()];
+    start = { s, tx, ty, a: a.map(q => ({ ...q })) };
+    if (a.length === 2) { start.d = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) || 1; start.c = { x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2 }; }
+  };
+  v.addEventListener('pointerdown', e => {
+    if (e.target.closest('[data-x]')) return;
+    v.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); begin();
+    if (pts.size === 1) {
+      const now = Date.now();
+      if (now - lastTap < 300) { if (s > 1) { s = 1; tx = 0; ty = 0; } else { zoomAt(e.clientX, e.clientY, 2.5, { s, tx, ty }); clampPan(); } apply(true); lastTap = 0; }
+      else lastTap = now;
+    }
+  });
+  v.addEventListener('pointermove', e => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const a = [...pts.values()];
+    if (a.length === 2 && start.a.length === 2) {
+      const ns = Math.min(8, Math.max(1, start.s * Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) / start.d));
+      const c = { x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2 };
+      zoomAt(start.c.x, start.c.y, ns, start); tx += c.x - start.c.x; ty += c.y - start.c.y;
+    } else if (a.length === 1 && start.a.length === 1 && s > 1) {
+      tx = start.tx + a[0].x - start.a[0].x; ty = start.ty + a[0].y - start.a[0].y;
+    } else return;
+    clampPan(); apply(false);
+  });
+  const up = e => { if (!pts.delete(e.pointerId)) return; if (s < 1.05) { s = 1; tx = 0; ty = 0; apply(true); } begin(); };
+  v.addEventListener('pointerup', up); v.addEventListener('pointercancel', up);
+  /* PC: 마우스 휠로 확대 */
+  v.addEventListener('wheel', e => { e.preventDefault(); const ns = Math.min(8, Math.max(1, s * (e.deltaY < 0 ? 1.2 : 1 / 1.2))); zoomAt(e.clientX, e.clientY, ns, { s, tx, ty }); if (s === 1) { tx = 0; ty = 0; } clampPan(); apply(false); }, { passive: false });
+  /* 닫기: X 버튼, Esc, 휴대폰 뒤로가기 */
+  let shut = false;
+  const close = () => { if (shut) return; shut = true; v.remove(); URL.revokeObjectURL(o.url); document.removeEventListener('keydown', onKey); window.removeEventListener('popstate', close); };
+  const onKey = e => { if (e.key === 'Escape') history.back(); };
+  history.pushState({ viewer: 1 }, '', location.href);
+  window.addEventListener('popstate', close);
+  document.addEventListener('keydown', onKey);
+  v.querySelector('[data-x]').addEventListener('click', () => history.back());
 }
 
 /* ── 공개·공유 (시험: 기록과 알림 표시만) ── */
@@ -482,7 +651,7 @@ async function runImport() {
         if (im.autoCls) { const fid = assignFolder(p, a); p.folderIds = [fid]; const nm = folderPathText(fid).split(' › ').slice(1).join(' › '); folders[nm] = (folders[nm] || 0) + 1; }
         if (im.autoTxt) { const t = AI.compose(p); p.title = t.title; p.content = t.content; p.autoText = true; }
       }
-      await DB.put('blobs', { id: p.id, full: prep.full, thumb: prep.thumb });
+      await DB.put('blobs', { id: p.id, orig: prep.orig, full: prep.full, thumb: prep.thumb });
       await savePhoto(p);
       bands[band] = (bands[band] || 0) + 1; if (!ex.date) noDate++; n++;
     } catch (e) { failed++; console.warn(file.name, e); }
@@ -498,7 +667,7 @@ async function runImport() {
 
 /* ── 유튜브 (무료 키) ── */
 async function loadYT(tab) {
-  const key = S.get().ytKey; if (!key) return;
+  const key = ytKey(); if (!key) return;
   const cacheKey = 'yt-' + tab;
   try { const c = JSON.parse(sessionStorage.getItem(cacheKey) || 'null'); if (c && Date.now() - c.at < 30 * 60000) { st.yt[tab] = c; return; } } catch (e) {}
   st.yt[tab] = { loading: true };

@@ -93,7 +93,7 @@ function vBandAll(b) {
 function memCard(p, ctx) {
   const si = shareInfo(p.id);
   return `<button class="mem" type="button" data-act="go" data-to="#photo/${p.id}/${ctx}" data-lp="photo:${p.id}:${ctx}">
-    <span class="pic"><img data-th="${p.id}" alt=""${imgStyle(p)}></span>
+    <span class="pic"><img data-full="${p.id}" alt=""${imgStyle(p)}></span>
     <span class="bd" style="display:block"><h3>${p.title ? esc(p.title) : '<span style="opacity:.6">제목 없음</span>'}${p.autoText ? '<span class="tag fake">자동 생성</span>' : ''}</h3>
     ${p.content ? `<p>${esc(p.content)}</p>` : ''}
     <span class="meta">${p.region ? `<span>${icon('map-pin', 's')}${esc(p.region)}</span>` : ''}<span>${icon('calendar-blank', 's')}${fmtDate(p.takenAt)}</span><span class="sp"></span>
@@ -205,7 +205,8 @@ function vPhoto(id, ctx) {
   const si = shareInfo(p.id);
   const backTo = ctxF ? '#f/' + ctxF.id : '#band/' + p.band;
   return `<section class="view nodock">${header(bandLabel(p.band) + (ctxF ? ' › ' + esc(ctxF.name) : ''), { back: backTo, right: `<button class="ib" type="button" data-act="photoMenu" data-id="${p.id}" data-ctx="${ctx || ''}" aria-label="사진 메뉴">${icon('dots-three-outline')}</button>` })}
-    <div class="big"><img data-full="${p.id}" alt="${esc(p.title || '사진')}"${imgStyle(p)}></div>
+    <div class="big" data-act="viewer" data-id="${p.id}" role="button" tabindex="0" aria-label="사진 크게 보기"><img data-full="${p.id}" alt="${esc(p.title || '사진')}"${imgStyle(p)}>
+      <span class="zoom">${icoPlain('arrows-out', 's')}크게 보기</span></div>
     ${mid ? bgmBar(mid, p.musicId ? 'photo' : 'folder', p.musicId ? p.id : ctxF.id) : ''}
     <div class="pv">
       <div class="lbl">제목 ${p.autoText ? '<span class="tag fake">자동 생성</span>' : ''}</div>
@@ -260,25 +261,31 @@ function vCommunity() {
       : emptyCard('모임이나 친구를 추가해 보세요', '대학동창, 동호회, 친구처럼 폴더를 만들고 주소록에서 사람을 넣을 수 있어요.<br>공개·공유는 시험 기능이라 실제로 전달되지는 않아요.', `<button class="btn gold" type="button" data-act="newGroup" style="margin:0 auto">${icoPlain('plus', '', 'ph-bold')}모임 추가</button>`)}
     ${vMedia()}</section>${dock('community')}`;
 }
+/* 유튜브 바로 가기: 키 없이, 내 유튜브 계정(앱)으로 열려서 시청 기록·구독까지 그대로 보여요 */
+const YT_LINKS = [['fire', '인기', 'https://www.youtube.com/feed/trending'], ['house', '추천', 'https://www.youtube.com/'], ['play-circle', '쇼츠', 'https://www.youtube.com/shorts'],
+  ['users-three', '구독 최신', 'https://www.youtube.com/feed/subscriptions'], ['clock-counter-clockwise', '내가 본 영상', 'https://www.youtube.com/feed/history'], ['bookmark-simple', '나중에 볼', 'https://www.youtube.com/playlist?list=WL']];
 function vMedia() {
-  const key = S.get().ytKey, tab = st.ytTab, data = st.yt[tab];
-  const tabs = `<div class="tabs">${[['popular', '인기순'], ['latest', '최신순'], ['shorts', '쇼츠']].map(([k, l]) => `<button class="chip${tab === k ? ' on' : ''}" type="button" data-act="ytTab" data-tab="${k}">${l}</button>`).join('')}
-    <button class="chip lock" type="button" data-act="soon" data-msg="인스타 릴스는 공식 연결 방법이 없어 준비 중이에요">${icon('lock-simple', 's')}릴스</button></div>`;
+  const key = ytKey(), tab = st.ytTab, data = st.yt[tab];
+  const links = `<p class="mh">내 유튜브 계정으로 보기 <small>키 없이 · 유튜브 앱에서 열려요</small></p>
+    <div class="ylinks">${YT_LINKS.map(([i, l, u]) => `<a class="ylink" href="${u}" target="_blank" rel="noopener">${icon(i)}<span>${l}</span></a>`).join('')}
+    <button class="ylink off" type="button" data-act="soon" data-msg="인스타 릴스는 공식 연결 방법이 없어 준비 중이에요">${icon('lock-simple')}<span>릴스</span></button></div>`;
+  if (!key) return `<div class="media"><h3>즐길 거리</h3>${links}
+    <p class="note" style="margin:12px 0 0">앱 안에서 목록으로 보는 기능은 배포하는 사람이 무료 키를 한 번 넣으면 켜져요. 테스터는 아무것도 넣지 않아도 돼요.</p></div>`;
+  const tabs = `<p class="mh" style="margin-top:16px">여기서 바로 보기</p><div class="tabs">${[['popular', '인기순'], ['latest', '최신순'], ['shorts', '쇼츠']].map(([k, l]) => `<button class="chip${tab === k ? ' on' : ''}" type="button" data-act="ytTab" data-tab="${k}">${l}</button>`).join('')}</div>`;
   let body;
-  if (!key) body = `<p class="note" style="margin:0 0 10px">설정에 <b>무료 YouTube 키</b>를 넣으면 여기서 인기·최신 영상과 쇼츠를 볼 수 있어요.</p>
-    <div class="btns" style="padding:0"><button class="btn" type="button" data-act="ytGuide">발급 방법</button><button class="btn gold" type="button" data-act="go" data-to="#settings">키 넣기</button></div>`;
-  else if (!data || data.loading) body = '<p class="note" style="margin:0">영상을 불러오는 중…</p>';
+  if (!data || data.loading) body = '<p class="note" style="margin:0">영상을 불러오는 중…</p>';
   else if (data.err) body = `<p class="note" style="margin:0 0 10px">영상을 불러오지 못했어요: ${esc(data.err)}</p><button class="btn full" type="button" data-act="ytReload">다시 시도</button>`;
   else body = data.items.map(v => `<button class="vid" type="button" data-act="ytPlay" data-id="${esc(v.id)}" data-t="${esc(v.title)}">
       <span class="th"><img src="${esc(v.thumb)}" alt="" loading="lazy"><span class="pb">${icoPlain('play-circle', '', 'ph-fill')}</span></span>
       <span><b>${esc(v.title)}</b><small>${esc(v.channel)}${v.views ? ' · 조회수 ' + esc(v.views) : ''}</small></span></button>`).join('') || '<p class="note" style="margin:0">영상이 없어요</p>';
-  return `<div class="media"><h3>즐길 거리</h3>${tabs}${body}</div>`;
+  return `<div class="media"><h3>즐길 거리</h3>${links}${tabs}${body}</div>`;
 }
 function vGroup(id) {
   const g = st.groups.get(id); if (!g) return vMissing('모임을 찾을 수 없어요');
   const feed = st.shares.filter(s => s.groupIds.includes(id));
   const pc = 'contacts' in navigator && 'ContactsManager' in window;
-  return `<section class="view">${header(esc(g.name), { back: '#community', sub: g.kind === 'person' ? '개인' : g.members.length + '명', right: `<button class="ib" type="button" data-act="groupMenu" data-id="${g.id}" aria-label="모임 메뉴">${icon('dots-three-outline')}</button>` })}
+  const tel = g.kind === 'person' && g.members[0] && g.members[0].tel;
+  return `<section class="view">${header(esc(g.name), { back: '#community', sub: g.kind === 'person' ? '개인' + (tel ? ' · ' + esc(tel) : '') : g.members.length + '명', right: `<button class="ib" type="button" data-act="groupMenu" data-id="${g.id}" aria-label="모임 메뉴">${icon('dots-three-outline')}</button>` })}
     ${feed.map(s => { const ps = s.photoIds.filter(x => st.photos.has(x)); return `<div class="feed">
       <p>${s.incoming ? `<span class="bdg ${g.channel === 'sms' ? 'sms' : 'kakao'}" style="position:static">${icoPlain(g.channel === 'sms' ? 'chat-text' : 'chat-circle-dots', '', 'ph-fill')}새 소식</span>${esc(s.from)} 님이 사진 ${ps.length}장을 ${s.type === 'share' ? '공유' : '공개'}했어요`
         : `${icon(s.type === 'share' ? 'users-three' : 'eye', 's')}내가 사진 ${ps.length}장을 ${s.type === 'share' ? '공유' : '공개'}했어요`}<span class="when">${fmtAgo(s.at)}</span></p>
@@ -288,9 +295,9 @@ function vGroup(id) {
       || '<p class="note">아직 이 모임과 주고받은 사진이 없어요. 사진을 꾹 눌러 공개·공유해 보세요.</p>'}
     <button class="opt" type="button" data-act="fakeIncoming" data-id="${g.id}"><span>친구가 공유한 것처럼 보기<small>알림 숫자와 받은 사진 화면을 시험해 봐요</small></span><span class="tag fake">시험</span></button>
     ${g.kind === 'person' ? '' : `<div class="row" style="padding-top:8px"><h2>구성원</h2><span style="display:flex;gap:6px">
-      ${pc ? `<button class="chip goldf" type="button" data-act="addContact" data-id="${g.id}">${icoPlain('address-book', 's')}주소록에서</button>` : ''}
+      <button class="chip goldf" type="button" data-act="addContact" data-id="${g.id}">${icoPlain('address-book', 's')}주소록에서</button>
       <button class="chip" type="button" data-act="addMember" data-id="${g.id}">직접 입력</button></span></div>
-    ${!pc ? '<p class="note" style="margin-top:-4px">주소록에서 고르기는 안드로이드 크롬에서 돼요. 여기서는 직접 입력해 주세요.</p>' : ''}
+    ${!pc ? '<p class="note" style="margin-top:-4px">이 휴대폰은 주소록 창을 바로 열 수 없어, 연락처 파일로 불러와요. ‘주소록에서’를 누르면 방법이 나와요.</p>' : ''}
     ${g.members.map(m => `<div class="mbr"><span class="ini">${esc((m.name || '?').slice(0, 1))}</span><span class="f">${esc(m.name)}<small>${esc(m.tel || '')}</small></span>
       <button class="chip" type="button" data-act="delMember" data-id="${g.id}" data-m="${m.id}">빼기</button></div>`).join('') || '<p class="note">구성원이 없어요.</p>'}`}
   </section>${dock('community')}`;
@@ -317,10 +324,11 @@ function vSettings() {
       <div class="sr" style="flex-wrap:wrap"><span style="display:flex;gap:6px">${[['gold', '골드'], ['silver', '실버'], ['color', '컬러']].map(([k, l]) => `<button class="chip${t.t === k ? ' on' : ''}" type="button" data-act="theme" data-t="${k}">${l}</button>`).join('')}</span>
         <label class="chip" style="cursor:pointer">색 고르기<input type="color" value="${esc(t.c || '#e7a6a0')}" data-theme-pick style="width:26px;height:22px;border:0;padding:0;background:none" aria-label="원하는 색"></label>
         <span style="display:flex;gap:6px;margin-left:auto">${dots.map(c => `<button type="button" data-act="theme" data-t="color" data-c="${c}" aria-label="색 ${c}" style="width:26px;height:26px;border-radius:50%;border:2px solid rgba(255,255,255,.3);background:${c};padding:0"></button>`).join('')}</span></div></div>
-    <div class="set"><h3>유튜브 연결</h3>
-      <form class="sr" data-form="yt"><div class="field"><input name="k" value="${esc(s.ytKey)}" placeholder="무료 키를 붙여 넣으세요" autocomplete="off" spellcheck="false" aria-label="YouTube 키"></div>
+    <div class="set"><h3>유튜브 연결 <small style="font-weight:400;color:var(--mute)">선택</small></h3>
+      <p class="note" style="margin:0 14px 8px">${window.APP_CONFIG && window.APP_CONFIG.ytKey ? '앱에 기본 키가 들어 있어 따로 넣지 않아도 돼요.' : '키가 없어도 ‘내 유튜브 계정으로 보기’ 버튼은 동작해요. 키를 넣으면 앱 안에서 목록으로도 볼 수 있어요.'}</p>
+      <form class="sr" data-form="yt"><div class="field"><input name="k" value="${esc(s.ytKey)}" placeholder="내 키 (선택)" autocomplete="off" spellcheck="false" aria-label="YouTube 키"></div>
         <button class="chip" type="submit">저장</button></form>
-      <div class="sr"><span class="f"><small>키는 이 휴대폰에만 저장돼요.</small></span><button class="chip" type="button" data-act="ytGuide">발급 방법</button></div></div>
+      <div class="sr"><span class="f"><small>여기 넣은 키는 이 휴대폰에만 저장돼요.</small></span><button class="chip" type="button" data-act="ytGuide">발급 방법</button></div></div>
     <div class="set"><h3>앱 설치</h3>
       <div class="sr"><span class="f">홈 화면에 추가<small>${st.installEvt ? '버튼을 누르면 앱처럼 설치돼요' : '크롬: 메뉴 ⋮ → 홈 화면에 추가 · 아이폰 사파리: 공유 → 홈 화면에 추가'}</small></span>
         ${st.installEvt ? '<button class="chip goldf" type="button" data-act="install">설치</button>' : ''}</div></div>

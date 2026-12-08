@@ -138,14 +138,25 @@ async function fullURL(id) {
   if (st.fullURL.has(id)) return st.fullURL.get(id);
   const r = await DB.get('blobs', id); if (!r) return '';
   const u = URL.createObjectURL(r.full); st.fullURL.set(id, u);
-  if (st.fullURL.size > 12) { const [k, v] = st.fullURL.entries().next().value; URL.revokeObjectURL(v); st.fullURL.delete(k); }
+  if (st.fullURL.size > 30) { const [k, v] = st.fullURL.entries().next().value; URL.revokeObjectURL(v); st.fullURL.delete(k); }
   return u;
 }
 const io = new IntersectionObserver(es => es.forEach(e => {
   if (!e.isIntersecting) return;
   const im = e.target; io.unobserve(im);
-  (im.dataset.full ? fullURL(im.dataset.full) : thumbURL(im.dataset.th)).then(u => { if (u) im.src = u; });
+  if (!im.dataset.full) { thumbURL(im.dataset.th).then(u => { if (u) im.src = u; }); return; }
+  /* 큰 그림: 작은 그림을 먼저 보여 주고, 선명한 그림이 준비되면 바꿉니다 */
+  let sharp = false;
+  thumbURL(im.dataset.full).then(u => { if (u && !sharp) im.src = u; });
+  fullURL(im.dataset.full).then(u => { if (u) { sharp = true; im.src = u; } });
 }), { rootMargin: '400px' });
+/* 원본(없으면 화면용) 그림 주소 — 크게 보기용, 다 보면 해제 */
+async function origURL(id) {
+  const r = await DB.get('blobs', id); if (!r) return null;
+  return { url: URL.createObjectURL(r.orig || r.full), isOrig: !!r.orig };
+}
+/* 유튜브 키: 내가 설정에 넣은 키 → 없으면 앱에 들어 있는 키 */
+const ytKey = () => S.get().ytKey || (window.APP_CONFIG && window.APP_CONFIG.ytKey) || '';
 const hydrate = root => root.querySelectorAll('img[data-th]:not([src]),img[data-full]:not([src])').forEach(im => io.observe(im));
 const ph = (pid, extra = '') => pid ? `<span class="pic"${extra}><img data-th="${pid}" alt=""${imgStyle(st.photos.get(pid))}></span>` : `<span class="pic empty"${extra}></span>`;
 

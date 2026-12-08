@@ -443,21 +443,31 @@ function installGuide() {
   const ua = navigator.userAgent;
   const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const inApp = /KAKAOTALK|NAVER|Instagram|FBAN|FBAV|Line\//i.test(ua);
-  const samsung = /SamsungBrowser/.test(ua), android = /Android/.test(ua);
+  const samsung = /SamsungBrowser/.test(ua), android = /Android/.test(ua), kakao = /KAKAOTALK/i.test(ua);
+  /* 크롬·사파리로 넘어가면 ?install=1 을 보고 설치 창을 바로 띄웁니다 */
+  const target = location.origin + location.pathname + '?install=1';
+  /* 안드로이드: 크롬을 직접 여는 주소 / 아이폰 카카오톡: 카톡이 제공하는 '바깥 브라우저로 열기' 주소 */
+  const chromeURL = `intent://${location.host}${location.pathname}?install=1#Intent;scheme=https;package=com.android.chrome;end`;
+  const jump = android && (inApp || samsung) ? { label: '크롬에서 앱 설치하기', url: chromeURL, icon: 'google-chrome-logo' }
+    : ios && kakao ? { label: '사파리에서 앱 설치하기', url: 'kakaotalk://web/openExternal?url=' + encodeURIComponent(target), icon: 'compass' } : null;
   let title = '홈 화면에 앱 아이콘 만들기', steps;
   if (inApp) {
-    title = '먼저 다른 브라우저로 열어 주세요';
-    steps = [/KAKAOTALK/i.test(ua) ? '지금은 카카오톡 안에서 열려 있어 설치할 수 없어요' : '지금은 다른 앱 안에서 열려 있어 설치할 수 없어요',
-      `화면 ${ios ? '아래' : '위'}쪽의 <b>⋮</b> 또는 <b>공유</b> 버튼을 눌러요`, `<b>다른 브라우저로 열기</b>(${ios ? '사파리' : '크롬'})를 골라요`, '열린 화면에서 <b>앱 설치</b> 버튼을 다시 눌러요'];
+    title = kakao ? '카카오톡 안에서는 설치할 수 없어요' : '이 앱 안에서는 설치할 수 없어요';
+    steps = jump ? [`아래 <b>${jump.label}</b>를 누르면 ${ios ? '사파리로' : '크롬으로'} 바로 넘어가요`, ios ? '사파리에서 <b>공유 → 홈 화면에 추가</b>를 눌러요' : '크롬에서 뜨는 <b>설치</b> 창의 <b>설치</b>를 눌러요']
+      : [`화면 아래쪽의 <b>공유</b> 버튼을 눌러요`, '<b>사파리로 열기</b>를 골라요', '사파리에서 <b>공유 → 홈 화면에 추가</b>를 눌러요'];
   } else if (ios) steps = ['화면 아래(또는 주소창 옆)의 <b>공유</b> 버튼(네모에 위 화살표)을 눌러요', '목록을 내려 <b>홈 화면에 추가</b>를 눌러요', '오른쪽 위 <b>추가</b>를 누르면 홈 화면에 아이콘이 생겨요'];
-  else if (samsung) steps = ['주소창의 <b>설치(⬇)</b> 아이콘을 누르거나', '아래 메뉴 <b>≡</b> → <b>현재 페이지 추가</b> → <b>홈 화면</b>을 눌러요'];
+  else if (samsung) steps = ['아래 <b>크롬에서 앱 설치하기</b>를 누르거나', '삼성 인터넷에서 바로: 주소창의 <b>설치(⬇)</b> 아이콘, 또는 메뉴 <b>≡</b> → <b>현재 페이지 추가</b> → <b>홈 화면</b>'];
   else if (android) steps = ['오른쪽 위 <b>⋮</b> 메뉴를 눌러요', '<b>앱 설치</b> 또는 <b>홈 화면에 추가</b>를 눌러요', '이미 설치했다면 홈 화면의 <b>추억 갤러리</b> 아이콘으로 열어 주세요'];
   else steps = ['주소창 오른쪽의 <b>설치</b> 아이콘(모니터에 화살표)을 눌러요', '또는 브라우저 메뉴에서 <b>앱 설치</b> / <b>홈 화면에 추가</b>를 찾아요'];
   const s = sheet(`<h2>${title}</h2><p class="d">아이콘으로 열면 주소창 없이 일반 앱처럼 쓰고, 사진도 더 안전하게 보관돼요.</p>
     <ol class="guide">${steps.map(x => `<li>${x}</li>`).join('')}</ol>
+    ${jump ? `<a class="btn gold full" href="${esc(jump.url)}" data-jump style="margin-bottom:8px">${icoPlain(jump.icon, '', 'ph-bold')}${jump.label}</a>` : ''}
     ${inApp ? `<button class="btn full" type="button" data-copy style="margin-bottom:8px">${icoPlain('copy', '', 'ph-duotone')}앱 주소 복사하기</button>` : ''}
-    <button class="btn gold full" type="button" data-x>알겠어요</button>`);
+    <button class="btn ${jump || inApp ? '' : 'gold '}full" type="button" data-x>${jump || inApp ? '닫기' : '알겠어요'}</button>`);
   s.el.querySelector('[data-x]').addEventListener('click', () => s.close(null));
+  const jb = s.el.querySelector('[data-jump]');
+  /* 크롬이 없거나 넘어가지 못하면 잠시 뒤 안내 */
+  if (jb) jb.addEventListener('click', () => setTimeout(() => { if (document.visibilityState === 'visible') toast('넘어가지 않으면 ‘앱 주소 복사하기’로 주소를 복사해 크롬·사파리에 붙여 넣어 주세요', 5000); }, 2500));
   const cp = s.el.querySelector('[data-copy]');
   if (cp) cp.addEventListener('click', async () => {
     const u = location.origin + location.pathname;
@@ -466,6 +476,21 @@ function installGuide() {
   });
 }
 window.addEventListener('appinstalled', () => { st.installEvt = null; toast('홈 화면에 추억 갤러리 아이콘을 만들었어요'); render(); });
+/* 카카오톡에서 '크롬에서 앱 설치하기'로 넘어온 경우(?install=1): 설치 창을 띄울 준비가 되면 바로 물어봅니다.
+   (설치 창은 손가락으로 누른 뒤에만 열 수 있어 '설치' 버튼 하나를 보여 줍니다) */
+async function installFromLink() {
+  if (!/[?&]install=1/.test(location.search)) return;
+  history.replaceState(null, '', location.pathname + location.hash);
+  if (isStandalone()) return;
+  for (let i = 0; i < 30 && !st.installEvt; i++) await new Promise(r => setTimeout(r, 100));
+  if (!st.installEvt) { installGuide(); return; }
+  const s = sheet(`<div style="text-align:center"><img src="icons/icon-192.png" alt="" width="72" height="72" style="border-radius:18px;margin:4px auto 10px;display:block">
+    <h2>추억 갤러리를 설치할까요?</h2><p class="d">홈 화면에 아이콘이 생겨 일반 앱처럼 열려요.</p></div>
+    <button class="btn gold full" type="button" data-go style="margin-bottom:8px">${icoPlain('download-simple', '', 'ph-bold')}앱 설치</button>
+    <button class="btn full" type="button" data-x>나중에</button>`, { center: true });
+  s.el.querySelector('[data-x]').addEventListener('click', () => s.close(null));
+  s.el.querySelector('[data-go]').addEventListener('click', () => { s.close(null); ACT.install(); });
+}
 
 /* ── 주소록 ──
    안드로이드 크롬: 휴대폰 주소록 창을 바로 엽니다.
@@ -749,6 +774,7 @@ window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); st.ins
   try { await loadAll(); }
   catch (e) { app.innerHTML = `<section class="view nodock">${emptyCard('저장 공간을 열 수 없어요', '사생활 보호(시크릿) 모드에서는 사진을 저장할 수 없어요. 일반 창에서 열어 주세요.')}</section>`; return; }
   render();
+  installFromLink();
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }

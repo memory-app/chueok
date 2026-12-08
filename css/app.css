@@ -127,6 +127,7 @@ i.i.s{font-size:17px}
   padding:16px 16px calc(14px + var(--safeB));background:linear-gradient(transparent,rgba(5,9,26,.94) 38%)}
 @media(min-width:520px){.dock{bottom:20px;border-radius:0 0 36px 36px}}
 .btn{min-height:50px;border-radius:16px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--ink);font-weight:500;font-size:16px;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 14px}
+a.btn{text-decoration:none}
 .btn.gold,.chip.goldf{background:var(--metalBtn);color:var(--btnInk);border:0;font-weight:700;position:relative;overflow:hidden;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.8),inset 0 -2px 5px rgb(var(--gd)/.45),0 0 22px rgb(var(--g)/.55),0 6px 18px rgba(0,0,0,.45);text-shadow:var(--btnTs)}
 .btn.gold::after,.chip.goldf::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.6) 50%,transparent 65%);transform:translateX(-120%);animation:sheen 4.2s ease-in-out infinite;pointer-events:none}

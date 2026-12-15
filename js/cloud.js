@@ -144,11 +144,12 @@ window.Cloud = (() => {
 
     /* ── 친구 등록 (팔로우) ── */
     isFollowing: uid => state.following.some(f => f.uid === uid),
-    async follow(u) {
+    /* tok: 초대 링크의 표. 초대한 사람의 앱이 이 표를 알아보고 자동으로 나도 등록해요 */
+    async follow(u, tok) {
       need();
       const me = state.user.uid, b = F.writeBatch(db);
       b.set(F.doc(db, 'users', me, 'following', u.uid), { name: u.name || '', at: Date.now() });
-      b.set(F.doc(db, 'users', u.uid, 'followers', me), { name: (state.me && state.me.name) || '', at: Date.now() });
+      b.set(F.doc(db, 'users', u.uid, 'followers', me), { name: (state.me && state.me.name) || '', at: Date.now(), ...(tok ? { t: tok } : {}) });
       await b.commit();
     },
     async unfollow(uid) {

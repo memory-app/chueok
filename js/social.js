@@ -51,14 +51,16 @@ function comFriends() {
   else if (!CS().user) cloud = loginCard();
   else {
     const me = CS().me || {}, f = st.ffind || null;
-    cloud = `<form class="search" data-form="ffind" role="search">${icon('magnifying-glass')}<input type="search" name="q" value="${esc(f ? f.q : '')}" placeholder="이름이나 친구 코드로 찾기" aria-label="친구 찾기" enterkeyhint="search"><button class="mic" type="submit" aria-label="찾기">${icoPlain('arrow-right', '', 'ph-bold')}</button></form>
+    cloud = `<div class="invitebox"><button class="btn gold full big" type="button" data-act="inviteFriend">${icoPlain('chat-circle-dots', '', 'ph-fill')}카톡으로 친구 초대하기</button>
+        <p class="note">카톡 친구 목록에서 골라 보내세요. 친구가 링크를 열고 로그인하면 <b>바로 서로 친구</b>가 돼요.</p></div>
+      <form class="search" data-form="ffind" role="search">${icon('magnifying-glass')}<input type="search" name="q" value="${esc(f ? f.q : '')}" placeholder="이름이나 친구 코드로 찾기" aria-label="친구 찾기" enterkeyhint="search"><button class="mic" type="submit" aria-label="찾기">${icoPlain('arrow-right', '', 'ph-bold')}</button></form>
       ${f ? `<div class="row"><h2>찾은 사람 <small>${f.loading ? '찾는 중…' : f.list.length + '명'}</small></h2><button class="chip" type="button" data-act="ffClear">닫기</button></div>
         <div class="ppl">${f.err ? `<p class="note">${esc(f.err)}</p>` : (f.list || []).map(u => userRow(u, Cloud.isFollowing(u.uid) ? '<span class="chip">등록됨</span>' : `<span class="chip goldf" data-act="follow" data-uid="${esc(u.uid)}" data-name="${esc(u.name || '')}">등록</span>`)).join('') || (f.loading ? '' : '<p class="note">찾는 사람이 없어요. 친구에게 초대 링크를 보내 보세요.</p>')}</div>` : ''}
-      <div class="mycode"><span>내 친구 코드 <b>${esc(me.code || '')}</b></span><button class="chip goldf" type="button" data-act="inviteFriend">${icoPlain('share-network', 's')}초대 링크 보내기</button></div>
+      <div class="mycode"><span>내 친구 코드 <b>${esc(me.code || '')}</b></span><button class="chip" type="button" data-act="inviteCopy">${icoPlain('copy', 's')}초대 링크 복사</button></div>
       ${(() => { const back = (CS().followerList || []).filter(u => !Cloud.isFollowing(u.uid)); return back.length ? `<div class="row"><h2>나를 등록한 친구 <small>${back.length}명 · 나도 등록하면 서로 친구</small></h2></div>
         <div class="ppl">${back.map(u => userRow(u, `<span class="chip goldf" data-act="follow" data-uid="${esc(u.uid)}" data-name="${esc(u.name || '')}">나도 등록</span>`)).join('')}</div>` : ''; })()}
       <div class="row"><h2>친구 <small>내가 등록 ${CS().following.length} · 나를 등록 ${CS().followers}</small></h2></div>
-      <div class="ppl">${CS().following.map(u => userRow(u, `<span class="chip" data-act="chatWith" data-uid="${esc(u.uid)}" data-name="${esc(u.name || '')}">${icoPlain('chat-circle-dots', 's')}대화</span>`)).join('') || '<p class="note">아직 등록한 친구가 없어요. 위에서 이름이나 친구 코드로 찾아 등록해 보세요.</p>'}</div>`;
+      <div class="ppl">${CS().following.map(u => userRow(u, `<span class="chip" data-act="chatWith" data-uid="${esc(u.uid)}" data-name="${esc(u.name || '')}">${icoPlain('chat-circle-dots', 's')}대화</span>`)).join('') || '<p class="note">아직 친구가 없어요. 위의 ‘카톡으로 친구 초대하기’를 눌러 보세요.</p>'}</div>`;
   }
   return `${cloud}
     <div class="row" style="margin-top:6px"><h2>연락처 친구 <small>이 휴대폰에만 · 앱 친구 아님</small></h2><button class="chip" type="button" data-act="newGroup" data-kind="person">${icoPlain('address-book', 's')}추가</button></div>
@@ -150,7 +152,8 @@ function vUser(uid) {
   const back = '#community';
   if (!cloudOn()) return `<section class="view">${header('친구 보관소', { back })}${notConfigured()}</section>${dock()}`;
   if (!CS().ready) return `<section class="view">${header('친구 보관소', { back })}<p class="note">테스트 서버에 연결하는 중…</p></section>${dock()}`;
-  if (!CS().user) return `<section class="view">${header('친구 보관소', { back })}${loginCard('로그인하면 친구의 보관소를 보고 친구로 등록할 수 있어요.')}</section>${dock()}`;
+  if (!CS().user) { const inv = (() => { try { return localStorage.getItem('inviteFrom') === uid; } catch (e) { return false; } })();
+    return `<section class="view">${header('친구 보관소', { back })}${loginCard(inv ? '초대를 받았어요. 로그인하면 초대한 친구와 <b>바로 서로 친구</b>가 돼요.' : '로그인하면 친구의 보관소를 보고 친구로 등록할 수 있어요.')}</section>${dock()}`; }
   if (uid === CS().user.uid) { setTimeout(() => go('#me')); return ''; }
   let c = st.users[uid];
   if (!c) {
@@ -511,18 +514,21 @@ Object.assign(ACT, {
   /* 초대 링크: 받은 사람이 열면 내 보관소가 바로 열려요 */
   inviteFriend: async () => {
     if (!signedIn()) { if (cloudOn()) { toast('먼저 로그인해 주세요'); if (!location.hash.startsWith('#me')) go('#me'); } else toast('테스트 서버를 연결하면 친구를 초대할 수 있어요'); return; }
-    const me = CS().me || {}, url = location.origin + location.pathname + '?u=' + CS().user.uid;
-    const text = `${me.name || '친구'}의 기억보관소에 놀러 오세요 (은하수 · 친구 코드 ${me.code || ''})`;
+    const { text, url } = inviteMsg();
     try { if (navigator.share) { await navigator.share({ title: '은하수', text, url }); return; } } catch (e) { if (e.name === 'AbortError') return; }
-    try { await navigator.clipboard.writeText(text + '\n' + url); toast('초대 링크를 복사했어요. 카톡에 붙여 넣어 보내세요'); } catch (e) { toast(url, 6000); }
+    try { await navigator.clipboard.writeText(text + '\n' + url); toast('초대 링크를 복사했어요. 카톡에 붙여 넣어 보내세요', 4000); } catch (e) { toast(url, 6000); }
+  },
+  inviteCopy: async () => {
+    if (!signedIn()) return toast('먼저 로그인해 주세요');
+    const { text, url } = inviteMsg();
+    try { await navigator.clipboard.writeText(text + '\n' + url); toast('초대 링크를 복사했어요. 문자나 카톡에 붙여 넣어 보내세요', 4000); } catch (e) { toast(url, 6000); }
   },
   /* 연락처 친구를 앱 친구로: 문자(또는 공유)로 초대 링크 보내기 */
   inviteContact: async el => {
     if (!signedIn()) { if (cloudOn()) { toast('먼저 커뮤니티 › 친구에서 로그인해 주세요'); go('#community'); } else toast('테스트 서버를 연결하면 친구를 초대할 수 있어요'); return; }
     const tel = (el.dataset.tel || '').replace(/[^0-9+]/g, ''), name = el.dataset.name || '';
-    const me = CS().me || {}, url = location.origin + location.pathname + '?u=' + CS().user.uid;
-    const text = `${name ? name + '님, ' : ''}${me.name || '친구'}의 기억보관소에 놀러 오세요. 링크를 열고 로그인한 뒤 ‘친구 등록하기’를 눌러 주세요 (은하수 · 친구 코드 ${me.code || ''})\n${url}`;
-    const how = await listPick('어떻게 보낼까요?', '친구가 링크를 열고 로그인한 뒤 ‘친구 등록하기’를 누르면, 내 화면의 ‘나를 등록한 친구’에 나타나요. 거기서 ‘나도 등록’을 누르면 서로 친구가 돼요.',
+    const m = inviteMsg(name), text = m.text + '\n' + m.url;
+    const how = await listPick('어떻게 보낼까요?', '친구가 링크를 열고 로그인하면 바로 서로 친구가 돼요.',
       [...(tel ? [{ k: 'sms', label: '문자로 보내기', small: tel, icon: 'chat-text' }] : []), { k: 'share', label: '카톡 등으로 보내기', small: '공유 창이 열려요', icon: 'share-network' }]);
     if (!how) return;
     if (how === 'sms') { const ios = /iPhone|iPad|iPod/.test(navigator.userAgent); location.href = `sms:${tel}${ios ? '&' : '?'}body=${encodeURIComponent(text)}`; return; }
@@ -534,9 +540,12 @@ Object.assign(ACT, {
   pfCancel: () => { st.profEdit = null; back('#settings'); },
   /* 카카오톡 안 → 크롬(안드로이드)·사파리(아이폰)로 지금 화면 열기 */
   openOutside: () => {
-    const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua), here = location.href.split('#')[0].replace(/[?&]install=1/, '');
+    const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua);
+    /* 초대 링크로 들어왔으면 초대 표를 그대로 들고 가요 (바깥 브라우저는 저장한 것을 못 봐요) */
+    let q = ''; try { const f = localStorage.getItem('inviteFrom'), t = localStorage.getItem('inviteTok'); if (f) q = '?u=' + f + (t ? '&t=' + t : ''); } catch (e) {}
+    const here = location.origin + location.pathname + q;
     location.href = ios ? 'kakaotalk://web/openExternal?url=' + encodeURIComponent(here)
-      : `intent://${location.host}${location.pathname}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(here)};end`;
+      : `intent://${location.host}${location.pathname}${q}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(here)};end`;
   }
 });
 Object.assign(FORM, {
@@ -566,24 +575,45 @@ app.addEventListener('change', async e => {
   try { st.profEdit.avatar = await avatarFromFile(file); render(); } catch (err) { toast('사진을 열 수 없어요'); }
 });
 
-/* 초대 링크(?u=…)로 들어오면 그 사람의 보관소로 */
+/* 초대 표: 초대할 때마다 새로 만들어 이 기기에 30일 기억해요.
+   받은 친구가 로그인하면 표를 붙여 나를 등록하고, 내 앱은 그 표를 알아보고 자동으로 나도 등록해요 → 바로 서로 친구 */
+const inviteToks = () => { try { return JSON.parse(localStorage.getItem('inviteToks') || '[]').filter(x => Date.now() - x.at < 30 * 864e5); } catch (e) { return []; } };
+function newInviteTok() {
+  const t = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('');
+  localStorage.setItem('inviteToks', JSON.stringify([...inviteToks(), { t, at: Date.now() }].slice(-30)));
+  return t;
+}
+function inviteMsg(name) {
+  const me = CS().me || {}, url = location.origin + location.pathname + '?u=' + CS().user.uid + '&t=' + newInviteTok();
+  return { url, text: `${name ? name + '님, ' : ''}${me.name || '친구'}님이 은하수 친구로 초대했어요. 링크를 열고 구글로 로그인하면 바로 서로 친구가 돼요 (친구 코드 ${me.code || ''})` };
+}
+/* 초대 링크(?u=…&t=…)로 들어오면 그 사람의 보관소로 */
 (() => {
-  const m = /[?&]u=([A-Za-z0-9]+)/.exec(location.search);
+  const m = /[?&]u=([A-Za-z0-9]+)/.exec(location.search), t = /[?&]t=([a-z0-9]+)/.exec(location.search);
   if (!m) return;
-  try { localStorage.setItem('inviteFrom', m[1]); } catch (e) {}
+  try { localStorage.setItem('inviteFrom', m[1]); if (t) localStorage.setItem('inviteTok', t[1]); else localStorage.removeItem('inviteTok'); } catch (e) {}
   history.replaceState(null, '', location.pathname + '#u/' + m[1]);
 })();
-/* 초대 링크로 들어온 사람: 로그인하면 초대한 사람을 친구로 등록할지 한 번 물어봐요 */
-let inviteAsked = false;
+let inviteDone = false;
+const backing = new Set();
 Cloud.on(async s => {
-  let from = null; try { from = localStorage.getItem('inviteFrom'); } catch (e) {}
-  if (!from || inviteAsked || !s.ready || !s.user || !s.me) return;
-  inviteAsked = true;
-  try { localStorage.removeItem('inviteFrom'); } catch (e) {}
-  if (from === s.user.uid || Cloud.isFollowing(from)) return;
-  let u = null; try { u = await Cloud.getUser(from); } catch (e) {}
-  if (!u) return;
-  if (!await confirmBox(`${u.name || '친구'} 님이 초대했어요`, '친구로 등록하면 서로의 공개한 기억을 보고 대화할 수 있어요. 상대도 ‘나도 등록’을 누르면 서로 친구가 돼요.', '친구 등록하기')) return;
-  try { await Cloud.follow({ uid: from, name: u.name || '' }); toast(`${u.name || '친구'} 님을 친구로 등록했어요`); render(); } catch (e) { toast('등록하지 못했어요: ' + Cloud.errText(e), 4000); }
+  if (!s.ready || !s.user || !s.me) return;
+  /* ① 초대받은 사람: 로그인하면 묻지 않고 바로 초대한 친구를 등록 (표를 붙여서) */
+  let from = null, tok = null; try { from = localStorage.getItem('inviteFrom'); tok = localStorage.getItem('inviteTok'); } catch (e) {}
+  if (from && !inviteDone) {
+    inviteDone = true;
+    try { localStorage.removeItem('inviteFrom'); localStorage.removeItem('inviteTok'); } catch (e) {}
+    if (from !== s.user.uid && !Cloud.isFollowing(from)) {
+      let u = null; try { u = await Cloud.getUser(from); } catch (e) {}
+      if (u) try { await Cloud.follow({ uid: from, name: u.name || '' }, tok || ''); toast(`${u.name || '친구'} 님과 친구가 됐어요. 대화도 나눌 수 있어요`, 4000); render(); } catch (e) { toast('친구로 등록하지 못했어요: ' + Cloud.errText(e), 4000); }
+    }
+  }
+  /* ② 초대한 사람: 내 초대 표를 들고 나를 등록한 친구는 자동으로 나도 등록 */
+  const mine = new Set(inviteToks().map(x => x.t));
+  for (const f of s.followerList || []) {
+    if (!f.t || !mine.has(f.t) || backing.has(f.uid) || Cloud.isFollowing(f.uid)) continue;
+    backing.add(f.uid);
+    try { await Cloud.follow({ uid: f.uid, name: f.name || '' }); toast(`${f.name || '친구'} 님이 초대를 받고 들어와 서로 친구가 됐어요`, 4000); render(); } catch (e) { backing.delete(f.uid); }
+  }
 });
 if (cloudOn()) Cloud.boot();

@@ -36,6 +36,7 @@ function render() {
       html = vMe(band); break;
     }
     case 'pub': html = vPub(a); break;
+    case 'album': html = vAlbum(a); break;
     case 'profile': html = vProfile(); break;
     case 'u': html = vUser(a); break;
     case 'chat': html = vChat(a); break;
@@ -54,6 +55,7 @@ function render() {
   window.scrollTo(0, sameView ? (scrollMem.get(h) || window.scrollY) : (scrollMem.get(h) || 0));
 }
 function afterRender(r, a) {
+  guardTab();
   socialAfter(r, a);
   if (r === 'settings') { showUsage(); showVersion(); }
   if (!S.get().birthY) previewBands();
@@ -79,6 +81,12 @@ async function showUsage() {
   if (b) b.textContent = `약 ${mb(cache)} · 화면 파일, 글꼴, 사진 분류 AI(처음 한 번 받아 둠)`;
 }
 window.addEventListener('hashchange', e => { st.cameFromApp = true; st.prevHash = (e.oldURL.split('#')[1] || 'home'); render(); });
+/* 홈 · 아카이빙 맵 · 커뮤니티 · 내 보관소 첫 화면에서는 뒤로가기를 눌러도 그 화면에 머물러요.
+   다른 메뉴로는 아래 아이콘(홈·맵·커뮤니티·내 보관소)으로만 옮겨 가요.
+   방법: 같은 주소의 '지킴이' 기록을 하나 더 쌓아 두고, 뒤로가기로 그게 빠지면 다시 쌓아요 */
+const tabRoot = h => !h || /^#(home|map|community|me)(\/[^/]*)?$/.test(h);
+function guardTab() { if (tabRoot(location.hash) && !(history.state && history.state.guard)) history.pushState({ guard: 1 }, '', location.href); }
+window.addEventListener('popstate', guardTab);
 
 /* ── 꾹 누르기 ── */
 let lpTimer = null, lpStart = null, lpFired = false;

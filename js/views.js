@@ -18,7 +18,7 @@ const searchBox = (v = '') => `<form class="search" data-form="search" role="sea
 /* 아래 메뉴 5칸: 홈 · 아카이빙 맵 · (가운데) 가져오기 · 커뮤니티 · 내 보관소 */
 const TABS = [['home', 'house', '홈', '#home'], ['map', 'map-trifold', '아카이빙 맵', '#map'], ['import', 'plus', '가져오기', '#import'],
   ['community', 'users-three', '커뮤니티', '#community'], ['me', 'user-circle', '내 보관소', '#me']];
-const tabOf = r => ({ home: 'home', band: 'me', f: 'me', all: 'me', allf: 'me', search: 'home', photo: 'me', pub: 'me', settings: 'me', map: 'map', geo: 'map', community: 'community', group: 'community', u: 'community', chat: 'community', me: 'me', profile: 'me' })[r] || 'home';
+const tabOf = r => ({ home: 'home', band: 'me', f: 'me', all: 'me', allf: 'me', search: 'home', photo: 'me', pub: 'me', settings: 'me', album: 'home', map: 'map', geo: 'map', community: 'community', group: 'community', u: 'community', chat: 'community', me: 'me', profile: 'me' })[r] || 'home';
 const dock = () => {
   const cur = tabOf((location.hash || '#home').slice(1).split('/')[0]), badge = unseenTotal() + (st.cloud ? st.cloud.unread || 0 : 0);
   return `<nav class="tabbar" aria-label="메뉴">${TABS.map(([k, ic, label, to]) => k === 'import'

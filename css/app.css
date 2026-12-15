@@ -398,17 +398,18 @@ i.i{filter:drop-shadow(0 0 3px rgb(var(--g)/.35))}
 /* 내 보관소 · 친구 보관소 */
 .pfhead{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;padding:2px 20px 6px}
 .cbg{position:absolute;left:0;right:0;top:-8px;width:100%;height:230px;pointer-events:none}
-.pfring{position:relative;width:176px;height:176px;display:grid;place-items:center;margin:0 0 6px}
-.pfring .ring{position:absolute;inset:0;width:100%;height:100%;filter:drop-shadow(0 0 8px rgb(var(--g)/.55));overflow:visible}
-.pfimg{width:112px;height:112px;border-radius:50%;overflow:hidden;display:grid;place-items:center;position:relative;z-index:1;
-  background:radial-gradient(circle at 50% 40%,#22336e,#0b1434 70%);box-shadow:0 0 0 2px var(--gold),0 0 20px rgb(var(--g)/.45)}
+.pfring{position:relative;width:184px;height:184px;display:grid;place-items:center;margin:0 0 6px}
+.pfring .ring{position:absolute;inset:0;width:100%;height:100%;filter:drop-shadow(0 0 7px rgb(var(--g)/.5));overflow:visible}
+.pfring .ring.top{z-index:2;filter:drop-shadow(0 2px 3px rgba(0,0,0,.5));pointer-events:none}
+/* 사진 지름 = 테두리 그림의 안쪽 원 (내 보관소 74/100, 프로필 설정 65.6/100) */
+.pfimg{width:74%;height:74%;border-radius:50%;overflow:hidden;display:grid;place-items:center;position:relative;z-index:1;background:transparent}
 .pfimg img{width:100%;height:100%;object-fit:cover}
-.pfimg b{font-size:48px;font-weight:800;background:var(--metalText);-webkit-background-clip:text;background-clip:text;color:transparent}
-.pfring.gems{width:236px;height:236px}
-.pfring.gems .pfimg{width:150px;height:150px;box-shadow:none}
-.pfring.gems .pfimg b{font-size:64px}
-.cam{position:absolute;right:40px;bottom:48px;z-index:2;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:var(--metalBtn);color:var(--btnInk);
-  box-shadow:0 0 0 3px #0d1736,0 4px 12px rgba(0,0,0,.5);cursor:pointer}
+.pfimg b{font-size:62px;font-weight:800;background:var(--metalText);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 3px rgba(0,0,0,.5))}
+.pfring.gems{width:252px;height:252px}
+.pfring.gems .pfimg{width:66.4%;height:66.4%}
+.pfring.gems .pfimg b{font-size:84px}
+.cam{position:absolute;right:19%;bottom:27%;z-index:3;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--metalBtn);color:var(--btnInk);
+  box-shadow:0 0 0 2px #0d1736,0 4px 12px rgba(0,0,0,.5);cursor:pointer}
 .cam i.i{font-size:21px}
 .pfname{margin:0;font-size:21px;font-weight:800;background:var(--metalText);-webkit-background-clip:text;background-clip:text;color:transparent;position:relative}
 .pfst{margin:4px 0 0;color:#e2dccb;font-size:13.5px;position:relative;white-space:pre-line}

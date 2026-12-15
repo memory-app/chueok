@@ -10,41 +10,82 @@ st.myMem = null;        /* 내가 공개한 기억 (서버) */
 st.mapView = '';        /* 'world' | 'korea' ('' = 사진 위치에 맞춰 자동) */
 st.mapBand = 'all';
 
-/* ── 금색 별자리 테두리 (SVG) ──
-   constellation: 바깥 가는 고리 + 그 둘레를 잇는 별자리 선과 별
-   gems: 안쪽 두꺼운 금속 고리에 다이아몬드 알 (프로필 설정 화면에서만) */
-function ringSVG({ gems = false, ribbon = false } = {}) {
-  const C = 100, R = 92, rnd = seeded(77);
-  let s = `<svg class="ring" viewBox="0 0 200 200" aria-hidden="true">`;
-  s += `<circle cx="${C}" cy="${C}" r="${R - 6}" fill="none" stroke="url(#gmGold)" stroke-width="1.1" opacity=".85"/>`;
-  /* 별자리: 고리 둘레를 지그재그로 잇는 점들 */
-  const N = 22, pts = [];
+/* ── 금색 별자리 테두리 (SVG, 시안 Q_내프로필 화면 구조) ──
+   바깥부터: 굵은 금 이중 테두리 → 남색 띠 안의 별자리(빛나는 점·선) → [보석 고리] → 사진
+   gems: 보석 고리 + 리본 + UA 무늬 (프로필 설정) / 아니면 별자리 고리만 (내 보관소·친구 보관소) */
+const f1 = v => v.toFixed(1);
+const polar = (r, deg) => [100 + Math.cos(deg * Math.PI / 180) * r, 100 + Math.sin(deg * Math.PI / 180) * r];
+function ringSVG({ gems = false } = {}) {
+  const rnd = seeded(gems ? 77 : 31);
+  const inR = gems ? 79 : 80;                   /* 별자리 띠 안쪽 경계 */
+  let s = `<svg class="ring" viewBox="0 0 200 200" aria-hidden="true"><defs>
+    <radialGradient id="rgIn" cx="50%" cy="45%" r="55%"><stop offset="0" stop-color="#1d2c63"/><stop offset="1" stop-color="#0a1232"/></radialGradient>
+    <radialGradient id="rgDot"><stop offset="0" stop-color="#fff6d6"/><stop offset=".35" stop-color="#ffd98a" stop-opacity=".75"/><stop offset="1" stop-color="#ffcf6e" stop-opacity="0"/></radialGradient></defs>`;
+  /* 바탕: 띠와 안쪽 하늘 */
+  s += `<circle cx="100" cy="100" r="93" fill="#0b1434"/><circle cx="100" cy="100" r="${inR}" fill="url(#rgIn)"/>`;
+  /* 안쪽 금가루 (사진이 없을 때 보이는 밤하늘) */
+  for (let i = 0; i < 70; i++) {
+    const t = rnd(), a = -40 + (rnd() - .5) * 70, r = 8 + t * 52, [x, y] = polar(r * (gems ? .9 : 1), a + (rnd() - .5) * 40);
+    s += `<circle cx="${f1(x)}" cy="${f1(y)}" r="${f1(.25 + rnd() * .7)}" fill="#ffe2a0" opacity="${(.25 + rnd() * .6).toFixed(2)}"/>`;
+  }
+  /* 별자리: 띠 안에서 바깥·안쪽을 오가며 잇는 선 + 빛나는 점 */
+  const lo = inR + 3, hi = 89.5, N = gems ? 30 : 26, pts = [];
   for (let i = 0; i < N; i++) {
-    const a = (i / N) * Math.PI * 2 - Math.PI / 2 + (rnd() - .5) * .12, rr = R - 6 + (i % 2 ? 6 : -1) + (rnd() - .5) * 3;
-    pts.push([C + Math.cos(a) * rr, C + Math.sin(a) * rr]);
+    const a = i / N * 360 - 90 + (rnd() - .5) * 5;
+    const r = (i % 3 === 0 ? hi : i % 3 === 1 ? lo : (lo + hi) / 2) + (rnd() - .5) * 1.6;
+    pts.push(polar(r, a));
   }
-  s += `<polygon points="${pts.map(p => p.map(v => v.toFixed(1)).join(',')).join(' ')}" fill="none" stroke="url(#gmGold)" stroke-width=".7" opacity=".75"/>`;
-  pts.forEach((p, i) => { s += `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${i % 3 ? 1.3 : 2}" fill="#fff6d8"/>`; });
-  /* 바깥으로 뻗는 작은 별자리 가지 몇 개 */
-  [[.12, 1], [.38, -1], [.63, 1], [.86, -1]].forEach(([t, d]) => {
-    const a = t * Math.PI * 2 - Math.PI / 2, b = a + d * .16;
-    const p1 = [C + Math.cos(a) * (R + 1), C + Math.sin(a) * (R + 1)], p2 = [C + Math.cos(b) * (R + 6), C + Math.sin(b) * (R + 6)];
-    s += `<polyline points="${pts[Math.round(t * N) % N].join(',')} ${p1.join(',')} ${p2.join(',')}" fill="none" stroke="url(#gmGold)" stroke-width=".6" opacity=".7"/>
-      <circle cx="${p2[0].toFixed(1)}" cy="${p2[1].toFixed(1)}" r="1.6" fill="#fff6d8"/>`;
+  const ptsS = pts.map(p => p.map(f1).join(',')).join(' ');
+  s += `<polygon points="${ptsS}" fill="none" stroke="#f3d48e" stroke-width=".55" opacity=".8"/>`;
+  /* 몇 군데는 이웃을 건너 잇는 가지 */
+  for (let i = 1; i < N; i += 5) s += `<line x1="${f1(pts[i][0])}" y1="${f1(pts[i][1])}" x2="${f1(pts[(i + 2) % N][0])}" y2="${f1(pts[(i + 2) % N][1])}" stroke="#f3d48e" stroke-width=".45" opacity=".55"/>`;
+  pts.forEach((p, i) => {
+    const big = i % 4 === 0;
+    s += `<circle cx="${f1(p[0])}" cy="${f1(p[1])}" r="${big ? 3.4 : 2.3}" fill="url(#rgDot)"/><circle cx="${f1(p[0])}" cy="${f1(p[1])}" r="${big ? .95 : .65}" fill="#fffaf0"/>`;
   });
-  [[.05, 3.2], [.3, 2.4], [.55, 3], [.8, 2.6]].forEach(([t, k]) => { const a = t * Math.PI * 2, x = C + Math.cos(a) * (R + 2), y = C + Math.sin(a) * (R + 2); s += sparkle(x, y, k); });
-  if (gems) {
-    s += `<circle cx="${C}" cy="${C}" r="74" fill="none" stroke="url(#gmGold)" stroke-width="10"/>
-      <circle cx="${C}" cy="${C}" r="68" fill="none" stroke="url(#gmGold)" stroke-width="1.4"/>`;
-    for (let i = 0; i < 34; i++) {
-      const a = i / 34 * Math.PI * 2 - Math.PI / 2, x = C + Math.cos(a) * 74, y = C + Math.sin(a) * 74;
-      s += i ? `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.2" fill="url(#gmGem)" stroke="#d8b46a" stroke-width=".5"/>`
-        : `<path d="M${x} ${y - 7}l5 7-5 7-5-7z" fill="url(#gmGem)" stroke="#e8c97e" stroke-width=".7"/>`;
-    }
+  /* 굵은 금 이중 테두리 (바깥) + 띠 안쪽 금선 */
+  s += `<circle cx="100" cy="100" r="95.2" fill="none" stroke="url(#gmGold)" stroke-width="3.2"/>
+    <circle cx="100" cy="100" r="91.6" fill="none" stroke="url(#gmGold)" stroke-width=".8" opacity=".9"/>
+    <circle cx="100" cy="100" r="${inR + .6}" fill="none" stroke="url(#gmGold)" stroke-width="${gems ? 1 : 1.6}"/>`;
+  if (!gems) {
+    /* 사진과 테두리 사이 남색 틈 + 사진 둘레 가는 금선 */
+    s += `<circle cx="100" cy="100" r="74.6" fill="none" stroke="url(#gmGold)" stroke-width=".9" opacity=".85"/>`;
+    return s + '</svg>';
   }
-  if (ribbon) s += `<path id="rbn" d="M52 164 Q100 186 148 164" fill="none"/><path d="M50 158 Q100 184 150 158 L152 170 Q100 196 48 170 Z" fill="url(#gmGold)"/>
-    <text font-size="7.4" font-family="Gowun Batang,serif" fill="#3a2709" letter-spacing=".4"><textPath href="#rbn" startOffset="50%" text-anchor="middle">Unforgettable Archive</textPath></text>`;
+  /* 보석 고리: 금 띠 + 위·좌·우 큰 보석과 장식, 나머지는 작은 보석 촘촘히 */
+  s += `<circle cx="100" cy="100" r="72.5" fill="none" stroke="url(#gmGold)" stroke-width="12.5"/>
+    <circle cx="100" cy="100" r="78.6" fill="none" stroke="#7a5418" stroke-width=".6" opacity=".7"/>
+    <circle cx="100" cy="100" r="66.4" fill="none" stroke="#7a5418" stroke-width=".6" opacity=".7"/>`;
+  const big = [-90, 180, 0], skip = a => big.some(b => Math.abs(((a - b + 540) % 360) - 180) < 9) || (a > 47 && a < 133);
+  for (let i = 0; i < 52; i++) {
+    const a = i / 52 * 360 - 90; if (skip((a + 360) % 360 > 180 ? a : a)) continue;
+    const [x, y] = polar(72.5, a);
+    s += `<circle cx="${f1(x)}" cy="${f1(y)}" r="3.15" fill="#8a6220"/><circle cx="${f1(x)}" cy="${f1(y)}" r="2.55" fill="url(#gmGem)"/><circle cx="${f1(x - .8)}" cy="${f1(y - .8)}" r=".6" fill="#fff"/>`;
+  }
+  big.forEach(a => {
+    const [x, y] = polar(72.5, a), [l1x, l1y] = polar(72.5, a - 7.5), [l2x, l2y] = polar(72.5, a + 7.5);
+    /* 큰 보석 양옆의 X자 장식 */
+    [[l1x, l1y], [l2x, l2y]].forEach(([u, v]) => { s += `<path d="M${f1(u - 2.6)} ${f1(v - 2.6)}L${f1(u + 2.6)} ${f1(v + 2.6)}M${f1(u + 2.6)} ${f1(v - 2.6)}L${f1(u - 2.6)} ${f1(v + 2.6)}" stroke="#6b4813" stroke-width="1" fill="none"/>`; });
+    s += `<circle cx="${f1(x)}" cy="${f1(y)}" r="6.2" fill="url(#gmGold)" stroke="#7a5418" stroke-width=".6"/>
+      <circle cx="${f1(x)}" cy="${f1(y)}" r="4.6" fill="url(#gmGem)"/><path d="M${f1(x - 2.6)} ${f1(y)}L${f1(x)} ${f1(y - 2.6)}L${f1(x + 2.6)} ${f1(y)}L${f1(x)} ${f1(y + 2.6)}Z" fill="none" stroke="#fff" stroke-width=".45" opacity=".8"/>`;
+  });
+  /* 아래쪽 UA 무늬 (별자리 띠 안) */
+  s += `<text x="100" y="91.5" transform="translate(0 97)" text-anchor="middle" font-size="9" font-weight="700" fill="url(#gmGold)" font-family="Gowun Batang,serif" letter-spacing="-.5">UA</text>
+    <path d="M88 186c-4-3-9-3-12 0 3-1 6 0 7 2M112 186c4-3 9-3 12 0-3-1-6 0-7 2" stroke="url(#gmGold)" stroke-width=".9" fill="none"/>`;
   return s + '</svg>';
+}
+/* 사진 위에 얹는 리본 (보석 고리 안쪽 아래) */
+function ribbonSVG() {
+  const A = 126, B = 54, ro = 74, ri = 61, rt = 64.6;
+  const [ax, ay] = polar(ro, A), [bx, by] = polar(ro, B), [cx, cy] = polar(ri, B), [dx, dy] = polar(ri, A);
+  const [tx1, ty1] = polar(rt, A - 2), [tx2, ty2] = polar(rt, B + 2);
+  /* 리본 끝의 접힌 꼬리 */
+  const tail = (deg, dir) => { const [p, q] = polar(ro + 1, deg), [u, v] = polar(ri - 1, deg), [m, n] = polar((ro + ri) / 2, deg + dir * 7);
+    return `<path d="M${f1(p)} ${f1(q)}L${f1(m)} ${f1(n)}L${f1(u)} ${f1(v)}Z" fill="#a8792c" stroke="#6b4813" stroke-width=".5"/>`; };
+  return `<svg class="ring top" viewBox="0 0 200 200" aria-hidden="true">${tail(A, 1)}${tail(B, -1)}
+    <path d="M${f1(ax)} ${f1(ay)}A${ro} ${ro} 0 0 0 ${f1(bx)} ${f1(by)}L${f1(cx)} ${f1(cy)}A${ri} ${ri} 0 0 1 ${f1(dx)} ${f1(dy)}Z" fill="url(#gmGold)" stroke="#6b4813" stroke-width=".7"/>
+    <path id="rbn" d="M${f1(tx1)} ${f1(ty1)}A${rt} ${rt} 0 0 0 ${f1(tx2)} ${f1(ty2)}" fill="none"/>
+    <text font-size="6.6" font-family="Gowun Batang,serif" fill="#3a2709" letter-spacing=".3" dy="2.3"><textPath href="#rbn" startOffset="50%" text-anchor="middle">Unforgettable Archive</textPath></text></svg>`;
 }
 const sparkle = (x, y, k) => `<path d="M${x} ${y - k * 2.2}Q${x + k * .3} ${y - k * .3} ${x + k * 2.2} ${y}Q${x + k * .3} ${y + k * .3} ${x} ${y + k * 2.2}Q${x - k * .3} ${y + k * .3} ${x - k * 2.2} ${y}Q${x - k * .3} ${y - k * .3} ${x} ${y - k * 2.2}z" fill="#fff3cf" opacity=".95"/>`;
 function seeded(seed) { return () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; }
@@ -59,7 +100,7 @@ function constellationBg() {
     <rect width="390" height="230" fill="url(#cbgGlow)"/>${dots}${line(L)}${line(Rr)}
     ${sparkle(120, 40, 3.2)}${sparkle(270, 30, 2.6)}${sparkle(30, 190, 2.4)}${sparkle(364, 196, 3)}${sparkle(150, 200, 1.8)}${sparkle(250, 186, 2.2)}</svg>`;
 }
-const bigAvatar = (pf, opt = {}) => `<div class="pfring${opt.gems ? ' gems' : ''}">${ringSVG(opt)}<span class="pfimg">${avatarIn(pf)}</span>${opt.camera || ''}</div>`;
+const bigAvatar = (pf, opt = {}) => `<div class="pfring${opt.gems ? ' gems' : ''}">${ringSVG(opt)}<span class="pfimg">${avatarIn(pf)}</span>${opt.gems ? ribbonSVG() : ''}${opt.camera || ''}</div>`;
 
 /* ── 커뮤니티 · 친구 탭 ── */
 function loginCard(why) {

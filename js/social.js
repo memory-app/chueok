@@ -84,6 +84,7 @@ function vMe(b) {
   const n = (v, l) => `<div class="num"><b>${v}</b><small>${l}</small></div>`;
   const fol = signedIn() ? CS().following.length : '–', fer = signedIn() ? CS().followers : '–';
   return `<section class="view">${header('내 보관소', { right: `<button class="ib" type="button" data-act="go" data-to="#settings" aria-label="설정">${icon('gear-six')}</button>` })}
+    ${agesBar(b)}
     <div class="pfhead">${constellationBg()}${bigAvatar(pf)}
       <h2 class="pfname">${esc(name)}의 기억보관소</h2><p class="pfst">${esc(pf.status || '상태 메시지를 적어 보세요')}</p></div>
     <div class="nums">${n(st.photos.size, '보관한 기억')}${n(fol, '내가 등록한 친구')}${n(fer, '나를 등록한 친구')}</div>
@@ -348,8 +349,7 @@ function socialAfter(r, a) {
   if (r === 'map') drawArchiveMap();
   if (r === 'chat' && signedIn() && (!st.chat || st.chat.uid !== a)) startChat(a);
   /* 오늘의 추억: 넘길 때 아래 점 표시 */
-  const sl = app.querySelector('[data-slides]');
-  if (sl) sl.addEventListener('scroll', () => { const i = Math.round(sl.scrollLeft / sl.clientWidth); sl.parentElement.querySelectorAll('.dots i').forEach((d, k) => d.classList.toggle('on', k === i)); }, { passive: true });
+  app.querySelectorAll('[data-slides]').forEach(sl => sl.addEventListener('scroll', () => { const i = Math.round(sl.scrollLeft / sl.clientWidth); sl.parentElement.querySelectorAll('.dots i').forEach((d, k) => d.classList.toggle('on', k === i)); }, { passive: true }));
 }
 
 /* ── 버튼 동작 ── */
@@ -443,6 +443,20 @@ app.addEventListener('change', async e => {
 (() => {
   const m = /[?&]u=([A-Za-z0-9]+)/.exec(location.search);
   if (!m) return;
+  try { localStorage.setItem('inviteFrom', m[1]); } catch (e) {}
   history.replaceState(null, '', location.pathname + '#u/' + m[1]);
 })();
+/* 초대 링크로 들어온 사람: 로그인하면 초대한 사람을 친구로 등록할지 한 번 물어봐요 */
+let inviteAsked = false;
+Cloud.on(async s => {
+  let from = null; try { from = localStorage.getItem('inviteFrom'); } catch (e) {}
+  if (!from || inviteAsked || !s.ready || !s.user || !s.me) return;
+  inviteAsked = true;
+  try { localStorage.removeItem('inviteFrom'); } catch (e) {}
+  if (from === s.user.uid || Cloud.isFollowing(from)) return;
+  let u = null; try { u = await Cloud.getUser(from); } catch (e) {}
+  if (!u) return;
+  if (!await confirmBox(`${u.name || '친구'} 님이 초대했어요`, '친구로 등록하면 서로의 공개한 기억을 보고 대화할 수 있어요. 상대도 ‘나도 등록’을 누르면 서로 친구가 돼요.', '친구 등록하기')) return;
+  try { await Cloud.follow({ uid: from, name: u.name || '' }); toast(`${u.name || '친구'} 님을 친구로 등록했어요`); render(); } catch (e) { toast('등록하지 못했어요: ' + Cloud.errText(e), 4000); }
+});
 if (cloudOn()) Cloud.boot();

@@ -16,7 +16,7 @@ function render() {
   let html;
   if (!s.birthY) html = vOnboard();
   else switch (r) {
-    case 'home': html = vHome(); break;
+    case 'home': html = vHome(homeBand()); break;
     case 'band': html = vBandAll(a === 'all' ? 'all' : +a); break;
     case 'f': html = vFolder(a); break;
     case 'all': html = vAll(); break;
@@ -43,7 +43,7 @@ function render() {
       html = vGroup(a); break;
     }
     case 'settings': html = vSettings(); break;
-    default: html = vHome();
+    default: html = vHome(homeBand());
   }
   app.innerHTML = html;
   hydrate(app);
@@ -192,7 +192,7 @@ const ACT = {
       const ok = await confirmBox(`${bandLabel(next)} 버튼을 만들까요?`, `아직 ${bandKo(next)}가 아니에요. 미리 만들어 두면 그 나이가 됐을 때 찍은 사진이 여기로 들어와요.${hiddenOnes.length ? ` (숨긴 나이대 ${hiddenOnes.map(bandLabel).join(', ')}는 설정에서 다시 보이게 할 수 있어요)` : ''}`, '만들기');
       if (!ok) return;
     }
-    ensureBand(next); toast(`${bandLabel(next)} 버튼을 만들었어요`); go('#me/' + next);
+    ensureBand(next); toast(`${bandLabel(next)} 버튼을 만들었어요`); go((location.hash.startsWith('#home') ? '#home/' : '#me/') + next);
   },
   voice: el => {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -284,20 +284,31 @@ const ACT = {
       const how = await listPick('친구를 어떻게 넣을까요?', '', [{ k: 'book', label: '주소록에서 고르기', small: '이름·번호를 그대로 가져와요', icon: 'address-book' }, { k: 'type', label: '직접 입력', icon: 'pencil-simple' }]);
       if (!how) return;
       if (how === 'book') {
-        const list = await pickContacts(false); if (!list || !list.length) return;
+        let list;
+        try { list = await pickContacts(false); } catch (e) { return toast('주소록을 열지 못했어요: ' + (e.message || e), 4000); }
+        if (!list || !list.length) return toast('고른 연락처가 없어요. 연락처를 눌러 체크한 뒤 ‘완료’를 눌러 주세요', 4000);
         let c = list[0];
         if (list.length > 1) {
           const k = await listPick('누구를 넣을까요?', '', list.slice(0, 50).map((x, i) => ({ k: String(i), label: x.name, small: x.tel, icon: 'user' }))); if (k == null) return;
           c = list[+k];
         }
+        /* 이미 넣은 사람이면 그 화면으로 */
+        const dup = [...st.groups.values()].find(g => g.kind === 'person' && g.members[0] && g.members[0].tel && c.tel && g.members[0].tel.replace(/\D/g, '') === c.tel.replace(/\D/g, ''));
+        if (dup) { toast(`${dup.name} 님은 이미 연락처 친구에 있어요`); go('#group/' + dup.id); return; }
         name = c.name; members = [{ id: uid(), name: c.name, tel: c.tel }];
       }
     }
     if (!name) name = await promptBox(kind === 'group' ? '모임 이름' : '친구 이름', kind === 'group' ? '예: 대학동창, 등산 동호회' : '예: 친구A', '');
     if (!name) return;
-    const ch = await listPick('새 소식 알림 모양', '공개·공유가 생기면 폴더에 이 아이콘과 숫자가 떠요.', [{ k: 'kakao', label: '카톡 모양', icon: 'chat-circle-dots' }, { k: 'sms', label: '문자 모양', icon: 'chat-text' }]);
+    /* 개인은 바로 저장 (알림 모양은 카톡 모양, 화면 메뉴에서 바꿀 수 있어요) */
+    const ch = kind === 'person' ? 'kakao' : await listPick('새 소식 알림 모양', '공개·공유가 생기면 폴더에 이 아이콘과 숫자가 떠요.', [{ k: 'kakao', label: '카톡 모양', icon: 'chat-circle-dots' }, { k: 'sms', label: '문자 모양', icon: 'chat-text' }]);
     const g = { id: uid(), name, kind, channel: ch || 'kakao', members, unseen: 0, createdAt: Date.now() };
     await saveGroup(g); go('#group/' + g.id);
+    if (kind === 'person') {
+      toast(`${name} 님을 연락처 친구에 넣었어요`);
+      /* 로그인돼 있으면 바로 '앱 친구로 초대' 단계로 */
+      if (typeof signedIn === 'function' && signedIn()) setTimeout(() => ACT.inviteContact({ dataset: { tel: (members[0] && members[0].tel) || '', name } }), 400);
+    }
   },
   addMember: async el => {
     const g = st.groups.get(el.dataset.id);

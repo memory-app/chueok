@@ -6,9 +6,9 @@ const header = (title, opt = {}) => `<header class="hd">
   ${opt.back ? `<button class="ib" type="button" data-act="back" data-to="${opt.back}" aria-label="뒤로">${icon('caret-left')}</button>` : ''}
   <h1 class="gt">${title}${opt.sub ? `<span class="sub">${opt.sub}</span>` : ''}</h1>${opt.right || ''}</header>`;
 
-const agesBar = active => `<nav class="ages" aria-label="나이대">
-  <div class="rail">${visibleBands().map(b => `<button class="age${active === b ? ' on' : ''}" type="button" data-act="go" data-to="#me/${b}" data-lp="band:${b}" aria-label="${bandKo(b)}">${bandLabel(b)}</button>`).join('')}</div>
-  <div class="fix"><button class="age${active === 'all' ? ' on' : ''}" type="button" data-act="go" data-to="#all" aria-label="모든 나이대">All</button>
+const agesBar = (active, base = 'me') => `<nav class="ages" aria-label="나이대">
+  <div class="rail">${visibleBands().map(b => `<button class="age${active === b ? ' on' : ''}" type="button" data-act="go" data-to="#${base}/${b}" data-lp="band:${b}" aria-label="${bandKo(b)}">${bandLabel(b)}</button>`).join('')}</div>
+  <div class="fix"><button class="age${active === 'all' ? ' on' : ''}" type="button" data-act="go" data-to="${base === 'home' ? '#home/all' : '#all'}" aria-label="모든 나이대">All</button>
   <button class="age plus" type="button" data-act="addBand" aria-label="나이대 추가">${icon('plus')}</button></div></nav>`;
 
 const searchBox = (v = '') => `<form class="search" data-form="search" role="search">${icon('magnifying-glass')}
@@ -39,19 +39,53 @@ function homeHeader() {
     <h1 class="gt">${BRAND}</h1>${inst}<button class="ib" type="button" data-act="go" data-to="#settings" aria-label="설정">${icon('gear-six')}</button></header>`;
 }
 
-/* 카테고리 줄 (사진 분류 결과로 자동) */
-const CAT_ICON = { 여행: 'airplane-tilt', 음식: 'fork-knife', 반려동물: 'paw-print', 모임: 'confetti', 등산: 'mountains', 야경: 'moon-stars', 일상: 'coffee', 기타: 'dots-three-circle' };
+/* 카테고리 줄: 미리 만들어 둔 카테고리 중에서 폴더 이름·사진 분류와 맞는 것만 나와요.
+   예) 폴더 ‘제주 여행’ → 여행, ‘할머니댁’ → 가족. 어디에도 안 맞는 폴더는 폴더 이름 그대로 카테고리가 돼요.
+   (앞에 있을수록 먼저 맞춰 봐요: ‘수학여행’은 여행보다 학교) */
+const CATS = [
+  ['학교', 'graduation-cap', ['학교', '졸업', '입학', '수학여행', '대학', '캠퍼스', '학창', '유치원', '초등', '중학', '고등', '동아리', 'mt']],
+  ['기념일', 'cake', ['생일', '기념일', '백일', '돌잔치', '생신', '환갑', '칠순', '결혼', '웨딩', '크리스마스']],
+  ['여행', 'airplane-tilt', ['여행', '휴가', '해외', '제주', '부산', '강릉', '바다', '해변', '캠핑', '투어', 'trip', 'travel']],
+  ['가족', 'house-line', ['가족', '엄마', '아빠', '부모', '할머니', '할아버지', '외갓집', '친정', '시댁', '명절', '설날', '추석', '형제', '자매']],
+  ['아이', 'baby', ['아기', '아이', '육아', '아들', '딸', '손주', '조카']],
+  ['친구', 'users-three', ['친구', '동창', '동기', '절친', '우정']],
+  ['모임', 'confetti', ['모임', '동호회', '파티', '회식', '송년', '신년', '행사', '축제', '공연', '콘서트']],
+  ['회사', 'briefcase', ['회사', '직장', '출장', '업무', '워크샵', '사무실']],
+  ['음식', 'fork-knife', ['음식', '맛집', '요리', '카페', '디저트', '식당', '빵', '커피']],
+  ['반려동물', 'paw-print', ['반려', '강아지', '고양이', '댕댕', '냥', '펫', '멍멍']],
+  ['등산', 'mountains', ['등산', '산행', '트레킹', '하이킹', '둘레길']],
+  ['운동', 'barbell', ['운동', '헬스', '축구', '야구', '골프', '테니스', '수영', '자전거', '마라톤', '러닝', '요가']],
+  ['자연', 'tree', ['자연', '풍경', '꽃', '숲', '단풍', '벚꽃', '노을', '하늘', '공원']],
+  ['야경', 'moon-stars', ['야경', '밤', '불꽃']],
+  ['일상', 'coffee', ['일상', '데일리', '하루', '오늘']],
+  ['기타', 'dots-three-circle', ['기타']]
+];
+const CAT_ICON = Object.fromEntries(CATS.map(([k, ic]) => [k, ic]));
+const folderCatCache = new Map();
+function folderCat(f) {
+  const key = f.id + '|' + f.name; if (folderCatCache.has(key)) return folderCatCache.get(key);
+  const n = f.name.toLowerCase().replace(/\s+/g, '');
+  const hit = CATS.find(([k, , kw]) => n === k || kw.some(w => n.includes(w)));
+  const c = hit ? hit[0] : f.name; folderCatCache.set(key, c); return c;
+}
+/* 사진 1장의 카테고리들: 사진 분류(AI) + 들어 있는 폴더(위 폴더 포함)의 카테고리 */
+function photoCats(p) {
+  const out = new Set(); if (p.category) out.add(p.category);
+  (p.folderIds || []).forEach(fid => { let f = st.folders.get(fid), guard = 0; while (f && guard++ < 4) { out.add(folderCat(f)); f = f.parentId ? st.folders.get(f.parentId) : null; } });
+  return out;
+}
 function catRow(list, cur) {
-  const m = new Map(); list.forEach(p => { if (p.category) m.set(p.category, (m.get(p.category) || 0) + 1); });
-  const cats = [...m.entries()].sort((a, b) => b[1] - a[1]);
+  const m = new Map(); list.forEach(p => photoCats(p).forEach(c => m.set(c, (m.get(c) || 0) + 1)));
+  const order = c => { const i = CATS.findIndex(x => x[0] === c); return i < 0 ? 99 : i; };
+  const cats = [...m.entries()].sort((a, b) => b[1] - a[1] || order(a[0]) - order(b[0]));
   if (!cats.length) return '';
   return `<div class="cats">${[['', list.length], ...cats].map(([c, n]) => `<button class="cat${cur === c ? ' on' : ''}" type="button" data-act="homeCat" data-c="${esc(c)}">
-    <span class="ic">${icon(c ? CAT_ICON[c] || 'tag' : 'squares-four')}</span>${c || '전체'}<small>${n}</small></button>`).join('')}</div>`;
+    <span class="ic">${icon(c ? CAT_ICON[c] || 'folder-simple' : 'squares-four')}</span>${esc(c || '전체')}<small>${n}</small></button>`).join('')}</div>`;
 }
 
 /* 오늘의 추억: 몇 해 전 오늘(없으면 이맘때, 그것도 없으면 지난 사진 몇 장) */
-function todayMemories() {
-  const t = today(), y = t.getFullYear(), ps = [...st.photos.values()].filter(p => p.takenAt);
+function todayMemories(band = 'all') {
+  const t = today(), y = t.getFullYear(), ps = [...st.photos.values()].filter(p => p.takenAt && (band === 'all' || p.band === band));
   const past = p => new Date(p.takenAt).getFullYear() < y;
   let list = ps.filter(p => { const d = new Date(p.takenAt); return past(p) && d.getMonth() === t.getMonth() && d.getDate() === t.getDate(); }), kind = 'day';
   if (!list.length) { list = ps.filter(p => { const d = new Date(p.takenAt); d.setFullYear(y); return past(p) && Math.abs(d - t) < 10 * 864e5; }); kind = 'near'; }
@@ -62,8 +96,8 @@ function todayMemories() {
   return { list: list.sort(byDateDesc).slice(0, 5), kind };
 }
 const FRAME_CN = '<svg class="cn tl"><use href="#cn"/></svg><svg class="cn tr"><use href="#cn"/></svg><svg class="cn bl"><use href="#cn"/></svg><svg class="cn br"><use href="#cn"/></svg>';
-function todayCard() {
-  const { list, kind } = todayMemories(); if (!list.length) return '';
+function todayCard(band = 'all') {
+  const { list, kind } = todayMemories(band); if (!list.length) return '';
   const y = today().getFullYear();
   const cap = p => { const n = y - new Date(p.takenAt).getFullYear(); return kind === 'day' ? `${n}년 전 오늘` : kind === 'near' ? `${n}년 전 이맘때` : fmtDate(p.takenAt); };
   return `<div class="frame today">${FRAME_CN}
@@ -100,10 +134,18 @@ function vOnboard() {
 }
 
 /* ── 홈: 검색 · 오늘의 추억 · 다시보는 추억 앨범 ── */
-function vHome() {
+function vHome(b) {
   return `<section class="view">${homeHeader()}
-  ${searchBox()}${todayCard()}
-  ${albumSection()}</section>${dock()}`;
+  ${searchBox()}${agesBar(b, 'home')}
+  ${albumSection(b)}</section>${dock()}`;
+}
+/* 지금 홈에서 고른 나이대 (#home/30 · #home/all · 없으면 지금 나이대) */
+function homeBand() {
+  const [r, a] = (location.hash || '#home').slice(1).split('/');
+  if (r === 'home' && a === 'all') return 'all';
+  const vb = visibleBands(); let b = r === 'home' && a ? +a : (vb.includes(curBand()) ? curBand() : vb[vb.length - 1]);
+  if (b === undefined || isNaN(b)) b = curBand();
+  return b;
 }
 
 /* 내 보관소 아래쪽: 나이대 · 카테고리 · 00대의 기록(폴더) — 예전 홈에 있던 것 */
@@ -114,9 +156,9 @@ function archiveSection(b) {
     ${tops.map(f => `<button class="fold" type="button" data-act="go" data-to="#f/${f.id}" data-lp="folder:${f.id}">${ph(folderCover(f))}<p>${esc(f.name)}</p><small>${photosIn(f.id).length}장</small></button>`).join('')}
     <button class="fold add" type="button" data-act="newFolder" data-band="${b}">${icon('plus')}새 폴더</button></div>`
     : emptyCard(`아직 ${bandKo(b)}의 사진이 없어요`, `${bandRange(b)}에 찍은 사진을 가져오면 날짜를 보고 여기로 모아요.`, `<button class="btn gold" type="button" data-act="go" data-to="#import" style="margin:0 auto">${icoPlain('images', '', 'ph-duotone')}사진 가져오기</button>`);
-  const cat = st.homeCat && all.some(p => p.category === st.homeCat) ? st.homeCat : '';
-  const inCat = cat ? all.filter(p => p.category === cat) : [];
-  return `${agesBar(b)}${catRow(all, cat)}${statLine()}
+  const cat = st.homeCat && all.some(p => photoCats(p).has(st.homeCat)) ? st.homeCat : '';
+  const inCat = cat ? all.filter(p => photoCats(p).has(cat)) : [];
+  return `${catRow(all, cat)}${statLine()}
   ${cat ? `<div class="row"><h2>${bandKo(b)} · ${esc(cat)} <small>${inCat.length}장</small></h2><button class="chip" type="button" data-act="homeCat" data-c="">전체 보기</button></div>${photoGrid(inCat, false)}`
     : `<div class="row"><h2>${bandKo(b)}의 기록 <small>${all.length}장</small></h2><button class="chip goldf" type="button" data-act="newFolder" data-band="${b}">${icoPlain('plus', 's')}폴더 추가</button></div>
   ${tiles}`}`;

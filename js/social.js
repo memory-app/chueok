@@ -226,7 +226,7 @@ function vUser(uid) {
   return `<section class="view">${header(esc(u.name || '친구') + '의 기억보관소', { back, right: `<button class="ib" type="button" data-act="userReload" data-uid="${esc(uid)}" aria-label="새로고침">${icon('arrow-clockwise')}</button>` })}
     <div class="pfhead">${constellationBg()}${bigAvatar(u)}<h2 class="pfname">${esc(u.name || '친구')}</h2><p class="pfst">${esc(u.status || '')}</p></div>
     <div class="nums">${n(c.mem.length, '공개한 기억')}${n(u.following, '등록한 친구')}${n(u.followers, '등록한 사람')}</div>
-    <div class="row2">${fol ? `<button class="btn two" type="button" data-act="unfollow" data-uid="${esc(uid)}">${icoPlain('check', '', 'ph-bold')}친구 등록됨<small>누르면 등록 취소</small></button>`
+    <div class="row2">${fol ? `<button class="btn two" type="button" data-act="unfollow" data-uid="${esc(uid)}"><span>${icoPlain('check', '', 'ph-bold')} 친구 등록됨</span><small>누르면 등록 취소</small></button>`
       : `<button class="btn gold two" type="button" data-act="follow" data-uid="${esc(uid)}" data-name="${esc(u.name || '')}">친구 등록하기<small>FOLLOW</small></button>`}
       <button class="btn two" type="button" data-act="chatWith" data-uid="${esc(uid)}" data-name="${esc(u.name || '')}">메시지 보내기<small>MESSAGE</small></button></div>
     <div class="row"><h2>공개한 기억들 <small>최근 순</small></h2></div>

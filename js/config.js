@@ -7,7 +7,15 @@
           공개돼도 괜찮아요. 데이터는 firestore.rules 의 보안 규칙이 지켜요. null 이면 서버 기능이 꺼져요. */
 window.APP_CONFIG = {
   ytKey: '',
-  firebase: null
+  /* 테스트 서버: Firebase 무료(Spark) 프로젝트 eunhasu-test */
+  firebase: {
+    apiKey: 'AIzaSyDZrqNou1NoWaksr2NoBZTRi649804I9to',
+    authDomain: 'eunhasu-test.firebaseapp.com',
+    projectId: 'eunhasu-test',
+    storageBucket: 'eunhasu-test.firebasestorage.app',
+    messagingSenderId: '317625224842',
+    appId: '1:317625224842:web:bf493709f451fff14fa773'
+  }
   /* 예)
   firebase: {
     apiKey: '...',

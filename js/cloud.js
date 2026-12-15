@@ -11,7 +11,7 @@ window.Cloud = (() => {
   const subs = new Set();
   const state = { on: !!cfg(), ready: false, user: null, me: null, following: [], followers: 0, chats: [], unread: 0, error: '' };
   const emit = () => subs.forEach(fn => { try { fn(state); } catch (e) { console.warn(e); } });
-  let unsubFollow = null, unsubChats = null;
+  let unsubFollow = null, unsubChats = null, unsubFers = null;
 
   /* Firebase 모듈은 필요할 때 한 번만 불러와요 (설정이 없으면 아예 안 불러옴) */
   async function boot() {
@@ -30,6 +30,7 @@ window.Cloud = (() => {
           state.me = null; state.following = []; state.followers = 0; state.chats = []; state.unread = 0;
           if (unsubFollow) { unsubFollow(); unsubFollow = null; }
           if (unsubChats) { unsubChats(); unsubChats = null; }
+          if (unsubFers) { unsubFers(); unsubFers = null; }
           if (u) {
             try { state.me = await ensureMe(u); } catch (e) { state.error = errText(e); }
             listenMine(u.uid);
@@ -77,7 +78,8 @@ window.Cloud = (() => {
       state.unread = state.chats.filter(c => c.last && c.last.from !== uid && (c.last.at || 0) > ((c.read && c.read[uid]) || 0)).length;
       emit();
     }, e => { state.error = errText(e); emit(); });
-    countFollowers(uid).then(n => { state.followers = n; emit(); }).catch(() => {});
+    /* 나를 등록한 사람 수도 바로 반영 (테스트 규모라 목록을 그대로 지켜봐요) */
+    unsubFers = F.onSnapshot(F.collection(db, 'users', uid, 'followers'), qs => { state.followers = qs.size; emit(); }, () => {});
   }
   const countFollowers = async uid => (await F.getCountFromServer(F.collection(db, 'users', uid, 'followers'))).data().count;
   const countFollowing = async uid => (await F.getCountFromServer(F.collection(db, 'users', uid, 'following'))).data().count;

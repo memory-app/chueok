@@ -476,3 +476,4 @@ i.i{filter:drop-shadow(0 0 3px rgb(var(--g)/.35))}
 @media(min-width:520px){.chatbar{bottom:20px;border-radius:0 0 36px 36px}}
 .hd.home:not(.has-inst) h1{text-align:center}
 .pform .opt{width:100%;margin-left:0;margin-right:0}
+.btn.two>span{display:inline-flex;align-items:center;gap:4px}

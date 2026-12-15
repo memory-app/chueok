@@ -55,7 +55,7 @@ function render() {
   window.scrollTo(0, sameView ? (scrollMem.get(h) || window.scrollY) : (scrollMem.get(h) || 0));
 }
 function afterRender(r, a) {
-  guardTab();
+  armWatcher();
   socialAfter(r, a);
   if (r === 'settings') { showUsage(); showVersion(); }
   if (!S.get().birthY) previewBands();
@@ -80,13 +80,72 @@ async function showUsage() {
   const b = app.querySelector('[data-usage-app]');
   if (b) b.textContent = `약 ${mb(cache)} · 화면 파일, 글꼴, 사진 분류 AI(처음 한 번 받아 둠)`;
 }
-window.addEventListener('hashchange', e => { st.cameFromApp = true; st.prevHash = (e.oldURL.split('#')[1] || 'home'); render(); });
-/* 홈 · 아카이빙 맵 · 커뮤니티 · 내 보관소 첫 화면에서는 뒤로가기를 눌러도 그 화면에 머물러요.
-   다른 메뉴로는 아래 아이콘(홈·맵·커뮤니티·내 보관소)으로만 옮겨 가요.
-   방법: 같은 주소의 '지킴이' 기록을 하나 더 쌓아 두고, 뒤로가기로 그게 빠지면 다시 쌓아요 */
+window.addEventListener('hashchange', e => { tagIdx(); st.cameFromApp = true; st.prevHash = (e.oldURL.split('#')[1] || 'home'); render(); });
+/* ── 뒤로가기 지킴이 ──
+   홈 · 아카이빙 맵 · 커뮤니티 · 내 보관소 첫 화면에서는 뒤로가기를 눌러도 그 화면에 머물러요.
+   다른 메뉴로는 아래 아이콘으로만 옮겨 가요. 홈에서 뒤로가기를 누르면 '앱을 닫을까요?'를 물어요.
+   방법: 같은 주소의 '지킴이' 기록을 여러 개(GUARD_N) 쌓아 두고, 뒤로가기는 그걸 하나씩 꺼내요.
+   주의: 휴대폰 크롬은 사람이 화면을 누르지 않은 때 쌓은 기록을 뒤로가기에서 건너뛰고,
+   그때 보고 있던 화면까지 건너뛰어요. 그래서 지킴이는 '화면을 누른 직후'에만 채워요 (뒤로가기 처리 중에는 절대 안 쌓아요). */
+const GUARD_N = 6;
 const tabRoot = h => !h || /^#(home|map|community|me)(\/[^/]*)?$/.test(h);
-function guardTab() { if (tabRoot(location.hash) && !(history.state && history.state.guard)) history.pushState({ guard: 1 }, '', location.href); }
-window.addEventListener('popstate', guardTab);
+const homeRoot = h => !h || /^#home(\/[^/]*)?$/.test(h);
+/* 기록마다 순번(idx)을 달아 둬요: 앱을 닫을 때 맨 처음 기록으로 되감기 위해 */
+function tagIdx() {
+  const s = history.state || {};
+  if (s.idx == null) history.replaceState({ ...s, idx: (st.navIdx == null ? -1 : st.navIdx) + 1 }, '', location.href);
+  st.navIdx = history.state.idx;
+}
+tagIdx();
+function topUpGuard() {
+  if (st.exiting || !tabRoot(location.hash)) return;
+  tagIdx();
+  const s = history.state || {};
+  if (s.viewer) return;
+  let g = s.guard || 0, idx = s.idx || 0;
+  if (st.cw) { try { st.cw.destroy(); } catch (e) {} st.cw = null; }
+  while (g < GUARD_N) { g++; idx++; history.pushState({ guard: g, idx }, '', location.href); }
+  st.navIdx = idx;
+}
+/* 아직 화면을 한 번도 안 눌러 지킴이가 없을 때: 안드로이드 크롬의 '닫기 감시(CloseWatcher)'로 뒤로가기를 한 번 받아요 */
+function armWatcher() {
+  if (!('CloseWatcher' in window) || st.cw || st.exiting || !tabRoot(location.hash) || (history.state && history.state.guard)) return;
+  try {
+    st.cw = new CloseWatcher();
+    st.cw.onclose = () => { st.cw = null; if (homeRoot(location.hash)) askExit(); else armWatcher(); };
+  } catch (e) { st.cw = null; }
+}
+let gTopT = null;
+const afterTap = () => { if (st.exiting) st.exiting = false; clearTimeout(gTopT); gTopT = setTimeout(topUpGuard, 0); };
+document.addEventListener('click', afterTap, true);
+document.addEventListener('keydown', afterTap, true);
+st.lastHash = location.hash;
+window.addEventListener('popstate', () => {
+  const was = st.lastHash; st.lastHash = location.hash;
+  if (history.state && history.state.idx != null) st.navIdx = history.state.idx;
+  if (st.exiting) return;
+  if (!(history.state && history.state.guard)) armWatcher();
+  /* 홈에 있다가 뒤로가기를 눌렀을 때만 (다른 화면에서 홈으로 돌아온 것은 제외) */
+  if (homeRoot(location.hash) && homeRoot(was) && was === location.hash) askExit();
+});
+window.addEventListener('hashchange', () => { st.lastHash = location.hash; });
+let exitSheet = null;
+async function askExit() {
+  if (exitSheet) { exitSheet.close(false); return; }   /* 물어보는 중에 또 누르면: 창만 닫기 */
+  document.querySelectorAll('.scrim').forEach(x => x.remove());
+  exitSheet = sheet(`<h2>은하수를 닫을까요?</h2><p class="d">닫아도 사진과 기록은 이 휴대폰에 그대로 있어요.</p>
+    <div class="btns" style="padding:0"><button class="btn" type="button" data-x="0">계속 보기</button><button class="btn gold" type="button" data-x="1">앱 닫기</button></div>`, { center: true });
+  exitSheet.el.addEventListener('click', e => { const x = e.target.closest('[data-x]'); if (x) exitSheet.close(x.dataset.x === '1'); });
+  const yes = await exitSheet.closed; exitSheet = null;
+  if (!yes) return;
+  /* 닫기: 지킴이를 멈추고 맨 처음 기록으로 되감은 뒤 창 닫기를 시도해요.
+     휴대폰이 스스로 닫기를 막으면, 뒤로가기를 한 번 더 누르면 닫혀요 */
+  st.exiting = true;
+  if (st.cw) { try { st.cw.destroy(); } catch (e) {} st.cw = null; }
+  const n = (history.state && history.state.idx) || 0;
+  if (n > 0) history.go(-n);
+  setTimeout(() => { window.close(); setTimeout(() => toast('뒤로가기를 한 번 더 누르면 앱이 닫혀요', 4000), 300); }, 350);
+}
 
 /* ── 꾹 누르기 ── */
 let lpTimer = null, lpStart = null, lpFired = false;

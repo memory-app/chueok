@@ -9,7 +9,7 @@ window.Cloud = (() => {
   const cfg = () => (window.APP_CONFIG && window.APP_CONFIG.firebase) || null;
   let F = null, app = null, auth = null, db = null, booting = null;
   const subs = new Set();
-  const state = { on: !!cfg(), ready: false, user: null, me: null, following: [], followers: 0, chats: [], unread: 0, error: '' };
+  const state = { on: !!cfg(), ready: false, user: null, me: null, following: [], followers: 0, followerList: [], chats: [], unread: 0, error: '' };
   const emit = () => subs.forEach(fn => { try { fn(state); } catch (e) { console.warn(e); } });
   let unsubFollow = null, unsubChats = null, unsubFers = null;
 
@@ -27,7 +27,7 @@ window.Cloud = (() => {
         try { await F.getRedirectResult(auth); } catch (e) { /* 리다이렉트 로그인이 아니었으면 무시 */ }
         F.onAuthStateChanged(auth, async u => {
           state.user = u ? { uid: u.uid, anon: u.isAnonymous, email: u.email || '', name: u.displayName || '' } : null;
-          state.me = null; state.following = []; state.followers = 0; state.chats = []; state.unread = 0;
+          state.me = null; state.following = []; state.followers = 0; state.followerList = []; state.chats = []; state.unread = 0;
           if (unsubFollow) { unsubFollow(); unsubFollow = null; }
           if (unsubChats) { unsubChats(); unsubChats = null; }
           if (unsubFers) { unsubFers(); unsubFers = null; }
@@ -79,7 +79,11 @@ window.Cloud = (() => {
       emit();
     }, e => { state.error = errText(e); emit(); });
     /* 나를 등록한 사람 수도 바로 반영 (테스트 규모라 목록을 그대로 지켜봐요) */
-    unsubFers = F.onSnapshot(F.collection(db, 'users', uid, 'followers'), qs => { state.followers = qs.size; emit(); }, () => {});
+    unsubFers = F.onSnapshot(F.collection(db, 'users', uid, 'followers'), qs => {
+      state.followers = qs.size;
+      state.followerList = qs.docs.map(d => ({ uid: d.id, ...d.data() })).sort((a, b) => (b.at || 0) - (a.at || 0));
+      emit();
+    }, () => {});
   }
   const countFollowers = async uid => (await F.getCountFromServer(F.collection(db, 'users', uid, 'followers'))).data().count;
   const countFollowing = async uid => (await F.getCountFromServer(F.collection(db, 'users', uid, 'following'))).data().count;

@@ -478,3 +478,7 @@ i.i{filter:drop-shadow(0 0 3px rgb(var(--g)/.35))}
 .hd.home:not(.has-inst) h1{text-align:center}
 .pform .opt{width:100%;margin-left:0;margin-right:0}
 .btn.two>span{display:inline-flex;align-items:center;gap:4px}
+/* 연락처 친구 → 앱 친구 초대 카드 */
+.invcard{margin:4px 0 12px;padding:14px;border-radius:16px;border:1px solid rgb(var(--g)/.35);background:linear-gradient(160deg,rgb(var(--g)/.12),rgba(10,16,40,.55))}
+.invcard>b{display:flex;align-items:center;gap:6px;font-size:15px;margin-bottom:4px}
+.invcard p{margin:0 0 10px;font-size:13px;opacity:.85;line-height:1.5}

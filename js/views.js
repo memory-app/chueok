@@ -369,6 +369,9 @@ function vGroup(id) {
       <p style="margin:8px 0 0">${s.type === 'share' ? '<span class="tag real">공유 · 골라서 가져가기 가능</span>' : '<span class="tag fake">공개 · 보기만</span>'}
         ${s.incoming && s.type === 'share' ? `<button class="chip" type="button" data-act="soon" data-msg="시험 기능이에요. 실제 서비스에서는 고른 사진이 내 갤러리로 들어와요" style="margin-left:auto">가져가기</button>` : ''}</p></div>`; }).join('')
       || '<p class="note">아직 이 모임과 주고받은 사진이 없어요. 사진을 꾹 눌러 공개·공유해 보세요.</p>'}
+    ${g.kind === 'person' && typeof cloudOn === 'function' && cloudOn() ? `<div class="invcard"><b>${icoPlain('user-plus', '', 'ph-bold')}앱 친구로 연결하기</b>
+      <p>이 연락처는 이 휴대폰에만 저장돼 있어요. 초대 링크를 보내면 ${esc(g.name)} 님이 앱을 열고 로그인한 뒤 친구 등록을 할 수 있어요.</p>
+      <button class="btn gold full" type="button" data-act="inviteContact" data-tel="${esc(tel || '')}" data-name="${esc(g.name)}">${icoPlain('paper-plane-tilt', '', 'ph-fill')}앱 친구로 초대하기</button></div>` : ''}
     <button class="opt" type="button" data-act="fakeIncoming" data-id="${g.id}"><span>친구가 공유한 것처럼 보기<small>알림 숫자와 받은 사진 화면을 시험해 봐요</small></span><span class="tag fake">시험</span></button>
     ${g.kind === 'person' ? '' : `<div class="row" style="padding-top:8px"><h2>구성원</h2><span style="display:flex;gap:6px">
       <button class="chip goldf" type="button" data-act="addContact" data-id="${g.id}">${icoPlain('address-book', 's')}주소록에서</button>

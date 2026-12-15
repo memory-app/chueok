@@ -56,12 +56,15 @@ function comFriends() {
       ${f ? `<div class="row"><h2>찾은 사람 <small>${f.loading ? '찾는 중…' : f.list.length + '명'}</small></h2><button class="chip" type="button" data-act="ffClear">닫기</button></div>
         <div class="ppl">${f.err ? `<p class="note">${esc(f.err)}</p>` : (f.list || []).map(u => userRow(u, Cloud.isFollowing(u.uid) ? '<span class="chip">등록됨</span>' : `<span class="chip goldf" data-act="follow" data-uid="${esc(u.uid)}" data-name="${esc(u.name || '')}">등록</span>`)).join('') || (f.loading ? '' : '<p class="note">찾는 사람이 없어요. 친구에게 초대 링크를 보내 보세요.</p>')}</div>` : ''}
       <div class="mycode"><span>내 친구 코드 <b>${esc(me.code || '')}</b></span><button class="chip goldf" type="button" data-act="inviteFriend">${icoPlain('share-network', 's')}초대 링크 보내기</button></div>
+      ${(() => { const back = (CS().followerList || []).filter(u => !Cloud.isFollowing(u.uid)); return back.length ? `<div class="row"><h2>나를 등록한 친구 <small>${back.length}명 · 나도 등록하면 서로 친구</small></h2></div>
+        <div class="ppl">${back.map(u => userRow(u, `<span class="chip goldf" data-act="follow" data-uid="${esc(u.uid)}" data-name="${esc(u.name || '')}">나도 등록</span>`)).join('')}</div>` : ''; })()}
       <div class="row"><h2>친구 <small>내가 등록 ${CS().following.length} · 나를 등록 ${CS().followers}</small></h2></div>
       <div class="ppl">${CS().following.map(u => userRow(u, `<span class="chip" data-act="chatWith" data-uid="${esc(u.uid)}" data-name="${esc(u.name || '')}">${icoPlain('chat-circle-dots', 's')}대화</span>`)).join('') || '<p class="note">아직 등록한 친구가 없어요. 위에서 이름이나 친구 코드로 찾아 등록해 보세요.</p>'}</div>`;
   }
   return `${cloud}
-    <div class="row" style="margin-top:6px"><h2>연락처 친구 <small>이 휴대폰에만</small></h2><button class="chip" type="button" data-act="newGroup" data-kind="person">${icoPlain('address-book', 's')}추가</button></div>
-    ${people.length ? `<div class="groups">${people.map(grpBtn).join('')}</div>` : '<p class="note">주소록에서 친구를 넣어 두면 사진을 보낼 때 골라 쓸 수 있어요.</p>'}`;
+    <div class="row" style="margin-top:6px"><h2>연락처 친구 <small>이 휴대폰에만 · 앱 친구 아님</small></h2><button class="chip" type="button" data-act="newGroup" data-kind="person">${icoPlain('address-book', 's')}추가</button></div>
+    ${people.length ? `<div class="groups">${people.map(grpBtn).join('')}</div>` : '<p class="note">주소록에서 친구를 넣어 두면 사진을 보낼 때 골라 쓸 수 있어요.</p>'}
+    ${people.length && cloudOn() ? '<p class="note">연락처 친구는 이 휴대폰에만 저장돼서 친구 숫자에 들어가지 않아요. 연락처 친구를 눌러 <b>앱 친구로 초대</b>를 보내면, 친구가 링크를 열고 로그인한 뒤 서로 등록할 수 있어요.</p>' : ''}`;
 }
 function comChats() {
   if (!cloudOn()) return notConfigured();
@@ -379,6 +382,19 @@ Object.assign(ACT, {
     const text = `${me.name || '친구'}의 기억보관소에 놀러 오세요 (은하수 · 친구 코드 ${me.code || ''})`;
     try { if (navigator.share) { await navigator.share({ title: '은하수', text, url }); return; } } catch (e) { if (e.name === 'AbortError') return; }
     try { await navigator.clipboard.writeText(text + '\n' + url); toast('초대 링크를 복사했어요. 카톡에 붙여 넣어 보내세요'); } catch (e) { toast(url, 6000); }
+  },
+  /* 연락처 친구를 앱 친구로: 문자(또는 공유)로 초대 링크 보내기 */
+  inviteContact: async el => {
+    if (!signedIn()) { if (cloudOn()) { toast('먼저 커뮤니티 › 친구에서 로그인해 주세요'); go('#community'); } else toast('테스트 서버를 연결하면 친구를 초대할 수 있어요'); return; }
+    const tel = (el.dataset.tel || '').replace(/[^0-9+]/g, ''), name = el.dataset.name || '';
+    const me = CS().me || {}, url = location.origin + location.pathname + '?u=' + CS().user.uid;
+    const text = `${name ? name + '님, ' : ''}${me.name || '친구'}의 기억보관소에 놀러 오세요. 링크를 열고 로그인한 뒤 ‘친구 등록하기’를 눌러 주세요 (은하수 · 친구 코드 ${me.code || ''})\n${url}`;
+    const how = await listPick('어떻게 보낼까요?', '친구가 링크를 열고 로그인한 뒤 ‘친구 등록하기’를 누르면, 내 화면의 ‘나를 등록한 친구’에 나타나요. 거기서 ‘나도 등록’을 누르면 서로 친구가 돼요.',
+      [...(tel ? [{ k: 'sms', label: '문자로 보내기', small: tel, icon: 'chat-text' }] : []), { k: 'share', label: '카톡 등으로 보내기', small: '공유 창이 열려요', icon: 'share-network' }]);
+    if (!how) return;
+    if (how === 'sms') { const ios = /iPhone|iPad|iPod/.test(navigator.userAgent); location.href = `sms:${tel}${ios ? '&' : '?'}body=${encodeURIComponent(text)}`; return; }
+    try { if (navigator.share) { await navigator.share({ title: '은하수', text }); return; } } catch (e) { if (e.name === 'AbortError') return; }
+    try { await navigator.clipboard.writeText(text); toast('초대 글을 복사했어요. 카톡에 붙여 넣어 보내세요'); } catch (e) { toast(url, 6000); }
   },
   pfVis: () => { st.profEdit.visible = st.profEdit.visible === false; render(); },
   avatarDel: () => { st.profEdit.avatar = ''; render(); },

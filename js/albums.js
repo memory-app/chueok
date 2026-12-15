@@ -11,26 +11,30 @@ function albums() {
     l = l.filter(a => a.items && a.items.length).map(a => ({ ...a, band: a.band ?? curBand() }));
     S.set({ albums: l, albumsV2: true });
   }
-  /* '지난 추억'도 앨범처럼 순서를 바꿀 수 있게 목록에 자리 하나 (모든 나이대에 보여요) */
-  if (!l.some(a => a.id === TODAY_ID)) { l.unshift({ id: TODAY_ID, items: [] }); S.set({ albums: l }); }
+  /* 기본 앨범 '지난 추억': 다른 앨범과 똑같은 보통 앨범 (+ 로 직접 넣어요). 모든 나이대에 보여요 */
+  if (!S.get().albumsV3) {
+    const t = l.find(a => a.id === '__today');
+    if (t) Object.assign(t, { id: PAST_ID, name: '지난 추억', band: 'all', items: [] });
+    else if (!l.some(a => a.id === PAST_ID)) l.unshift({ id: PAST_ID, name: '지난 추억', band: 'all', items: [] });
+    S.set({ albums: l, albumsV3: true });
+  }
   return l;
 }
-const TODAY_ID = '__today';
+const PAST_ID = 'past';
+const albumBandKo = b => b === 'all' ? '모든 나이대' : bandKo(b);
 const saveAlbums = l => S.set({ albums: l });
 const albumOf = id => albums().find(a => a.id === id);
-const albumsOfBand = b => albums().filter(a => a.id === TODAY_ID || b === 'all' || a.band === b);
+const albumsOfBand = b => albums().filter(a => a.band === 'all' || b === 'all' || a.band === b);
 const moveBtns = (id, i, n) => `<button class="ib sm" type="button" data-act="albumMove" data-id="${id}" data-d="-1" aria-label="위로"${i === 0 ? ' disabled' : ''}>${icoPlain('caret-up', '', 'ph-bold')}</button>
       <button class="ib sm" type="button" data-act="albumMove" data-id="${id}" data-d="1" aria-label="아래로"${i === n - 1 ? ' disabled' : ''}>${icoPlain('caret-down', '', 'ph-bold')}</button>`;
 
 /* 홈: '00대의 추억' 줄(오른쪽 위 앨범 추가) · 지난 추억 · 내가 만든 앨범들 (모두 같은 액자 모양) */
 function albumSection(b) {
-  const l = albumsOfBand(b), mine = l.filter(a => a.id !== TODAY_ID).length;
-  return `<div class="row"><h2>${b === 'all' ? '모든 나이대' : bandKo(b)}의 추억 <small>${mine ? '앨범 ' + mine + '개' : ''}</small></h2>
+  const l = albumsOfBand(b);
+  return `<div class="row"><h2>${albumBandKo(b)}의 추억 <small>${l.length ? '앨범 ' + l.length + '개' : ''}</small></h2>
       <button class="chip goldf" type="button" data-act="albumAdd" data-band="${b}">${icoPlain('plus', 's')}앨범 추가</button></div>
-    ${l.map((a, i) => a.id === TODAY_ID
-      ? (todayCard(b, `<div class="actl">${moveBtns(TODAY_ID, i, l.length)}</div>`) || `<p class="note" style="margin:0 18px 10px">${b === 'all' ? '' : bandKo(b) + '에 '}가져온 사진이 아직 없어 지난 추억이 비어 있어요.</p>`)
-      : albumCard(a, i, l.length)).join('')}
-    ${mine ? '' : `<p class="note" style="margin:10px 18px 14px">‘앨범 추가’를 누르면 ${b === 'all' ? '' : bandKo(b) + ' '}앨범이 생겨요. 앨범마다 사진을 ${ALBUM_MAX}장까지 넣을 수 있어요.</p>`}`;
+    ${l.map((a, i) => albumCard(a, i, l.length)).join('')}
+    ${l.length ? '' : `<p class="note" style="margin:10px 18px 14px">‘앨범 추가’를 누르면 ${b === 'all' ? '' : bandKo(b) + ' '}앨범이 생겨요. 앨범마다 사진을 ${ALBUM_MAX}장까지 넣을 수 있어요.</p>`}`;
 }
 function albumCard(a, i, n) {
   const add = a.items.length < ALBUM_MAX ? `<label class="slide aadd" aria-label="${esc(a.name)} 앨범에 사진 넣기">
@@ -43,7 +47,7 @@ function albumCard(a, i, n) {
       ${moveBtns(a.id, i, n)}
       <button class="ib sm" type="button" data-act="albumMenu" data-id="${a.id}" aria-label="${esc(a.name)} 앨범 메뉴">${icon('dots-three')}</button></div>
     <div class="slides" data-slides>${a.items.map((pid, k) => `<button class="slide" type="button" data-act="albumItem" data-al="${a.id}" data-id="${pid}">
-      <img data-full="${pid}" alt=""><span class="ov"><b>${k + 1} / ${a.items.length}</b>${esc(bandKo(a.band))} · ${esc(a.name)}</span></button>`).join('')}${add}</div>
+      <img data-full="${pid}" alt=""><span class="ov"><b>${k + 1} / ${a.items.length}</b>${esc(albumBandKo(a.band))} · ${esc(a.name)}</span></button>`).join('')}${add}</div>
     ${total > 1 ? `<div class="dots">${Array.from({ length: total }, (_, k) => `<i${k ? '' : ' class="on"'}></i>`).join('')}</div>` : ''}</div>`;
 }
 
@@ -89,19 +93,20 @@ async function openAlbumPhoto(id) {
   v.querySelector('[data-x]').addEventListener('click', close);
   v.addEventListener('click', e => { if (e.target === v) close(); });
 }
-const bandOptions = () => visibleBands().map(b => ({ k: String(b), label: bandLabel(b), small: bandRange(b), icon: 'calendar-blank' }));
+const bandOptions = () => [{ k: 'all', label: '모든 나이대', small: '어느 나이대를 눌러도 보여요', icon: 'squares-four' }, ...visibleBands().map(b => ({ k: String(b), label: bandLabel(b), small: bandRange(b), icon: 'calendar-blank' }))];
+const toBand = k => k === 'all' ? 'all' : +k;
 
 Object.assign(ACT, {
   albumAdd: async el => {
     let band = el.dataset.band === 'all' ? null : +el.dataset.band;
-    if (band == null) { const k = await listPick('어느 나이대 앨범인가요?', '', bandOptions()); if (k == null) return; band = +k; }
-    const name = await promptBox(`${bandKo(band)} 앨범 추가`, '앨범 이름', '', '예: 졸업식, 제주 여행'); if (!name) return;
+    if (band == null) { const k = await listPick('어느 나이대 앨범인가요?', '', bandOptions()); if (k == null) return; band = toBand(k); }
+    const name = await promptBox(`${albumBandKo(band)} 앨범 추가`, '앨범 이름', '', '예: 졸업식, 제주 여행'); if (!name) return;
     const l = albums(); l.push({ id: uid(), name: name.trim().slice(0, 20), band, items: [] }); saveAlbums(l);
     render(); toast('앨범을 만들었어요. + 칸을 눌러 사진을 넣어 보세요');
   },
   /* 위·아래로: 지금 보이는 나이대의 앨범끼리 자리를 바꿔요 */
   albumMove: el => {
-    const l = albums(), b = homeBand(), vis = l.filter(a => a.id === TODAY_ID || b === 'all' || a.band === b);
+    const l = albums(), b = homeBand(), vis = l.filter(a => a.band === 'all' || b === 'all' || a.band === b);
     const i = vis.findIndex(a => a.id === el.dataset.id), j = i + (+el.dataset.d);
     if (i < 0 || j < 0 || j >= vis.length) return;
     const gi = l.indexOf(vis[i]), gj = l.indexOf(vis[j]);
@@ -109,14 +114,14 @@ Object.assign(ACT, {
   },
   albumMenu: async el => {
     const a = albumOf(el.dataset.id); if (!a) return;
-    const k = await listPick(a.name, `${bandKo(a.band)} · 사진 ${a.items.length}/${ALBUM_MAX}장`, [{ k: 'ren', label: '이름 바꾸기', icon: 'pencil-simple' }, { k: 'band', label: '나이대 바꾸기', small: '지금 ' + bandLabel(a.band), icon: 'calendar-blank' }, { k: 'del', label: '앨범 지우기', small: '앨범에 넣은 사진도 함께 지워져요 (갤러리 원본은 그대로)', icon: 'trash' }]);
+    const k = await listPick(a.name, `${albumBandKo(a.band)} · 사진 ${a.items.length}/${ALBUM_MAX}장`, [{ k: 'ren', label: '이름 바꾸기', icon: 'pencil-simple' }, { k: 'band', label: '나이대 바꾸기', small: '지금 ' + (a.band === 'all' ? '모든 나이대' : bandLabel(a.band)), icon: 'calendar-blank' }, { k: 'del', label: '앨범 지우기', small: '앨범에 넣은 사진도 함께 지워져요 (갤러리 원본은 그대로)', icon: 'trash' }]);
     if (k === 'ren') {
       const n = await promptBox('앨범 이름 바꾸기', '앨범 이름', a.name); if (!n) return;
       a.name = n.trim().slice(0, 20); saveAlbums(albums()); render();
     }
     if (k === 'band') {
       const nb = await listPick('어느 나이대로 옮길까요?', '', bandOptions()); if (nb == null) return;
-      a.band = +nb; saveAlbums(albums()); toast(`${bandLabel(a.band)}로 옮겼어요`); render();
+      a.band = toBand(nb); saveAlbums(albums()); toast(`${a.band === 'all' ? '모든 나이대' : bandLabel(a.band)}로 옮겼어요`); render();
     }
     if (k === 'del') {
       if (!await confirmBox(`‘${a.name}’ 앨범을 지울까요?`, `앨범에 넣은 사진 ${a.items.length}장도 앱에서 지워지고 되돌릴 수 없어요. 휴대폰 갤러리의 원본은 그대로예요.`, '앨범 지우기', true)) return;

@@ -27,6 +27,7 @@ function render() {
     case 'edit': html = vEdit(a); break;
     case 'community': html = vCommunity(); if (st.comTab === 'media' && ytKey() && !st.yt[st.ytTab]) loadYT(st.ytTab); break;
     case 'map': html = vMap(); break;
+    case 'geo': html = vGeo(); break;
     case 'me': {
       const vb = visibleBands();
       let band = a !== undefined && a !== '' ? +a : (vb.includes(curBand()) ? curBand() : vb[vb.length - 1]);
@@ -265,20 +266,23 @@ const ACT = {
   /* 폴더(또는 그 카테고리)에서 '사진 가져오기' → 가져오기 화면, 넣을 폴더가 정해진 채로 */
   importTo: el => {
     const f = st.folders.get(el.dataset.id); if (!f) return;
-    const top = f.parentId ? st.folders.get(f.parentId) || f : f;
-    if (st.imp && st.imp.done) st.imp = null;
-    vImport(); st.imp.target = top.name; go('#import');
+    if (st.imp && (st.imp.done || st.imp.running === false && !st.imp.files.length)) st.imp = null;
+    vImport(); st.imp.targetId = f.id; go('#import');
   },
   impTarget: async () => {
-    const names = [...new Set([...st.folders.values()].filter(f => !f.parentId).map(f => f.name))].sort(byName);
-    const k = await listPick('어느 폴더에 넣을까요?', '사진 날짜로 나이대가 정해지고, 그 나이대의 같은 이름 폴더에 들어가요. 없으면 새로 만들어요.',
-      [{ k: '__auto', label: '자동 분류', small: '사진 내용·장소를 보고 폴더를 골라요', icon: 'magic-wand' }, ...names.map(n => ({ k: n, label: n, icon: 'folder-simple' })), { k: '__new', label: '새 폴더 이름 적기', icon: 'folder-simple-plus' }]);
+    const fs = [...st.folders.values()].sort((a, b) => a.band - b.band || folderPathText(a.id).localeCompare(folderPathText(b.id), 'ko'));
+    const k = await listPick('어느 폴더에 넣을까요?', '고른 폴더에 그대로 들어가요.',
+      [{ k: '__auto', label: '자동 분류', small: '사진 내용·장소를 보고 폴더를 골라요', icon: 'magic-wand' }, ...fs.map(f => ({ k: f.id, label: folderPathText(f.id), icon: f.parentId ? 'folder-simple-dashed' : 'folder-simple' })), { k: '__new', label: '새 폴더 만들기', icon: 'folder-simple-plus' }]);
     if (k == null) return;
-    if (k === '__auto') st.imp.target = '';
-    else if (k === '__new') { const n = await promptBox('새 폴더', '폴더 이름', '', '예: 동호회'); if (!n) return; st.imp.target = n.trim(); }
-    else st.imp.target = k;
+    if (k === '__auto') st.imp.targetId = '';
+    else if (k === '__new') {
+      const b = await listPick('어느 나이대에 만들까요?', '', visibleBands().map(x => ({ k: String(x), label: bandLabel(x), small: bandRange(x), icon: 'calendar-blank' }))); if (b == null) return;
+      const n = await promptBox('새 폴더', '폴더 이름', '', '예: 동호회'); if (!n) return;
+      st.imp.targetId = ensureFolder(+b, n.trim()).id;
+    } else st.imp.targetId = k;
     render();
   },
+  placePhoto: el => { const p = st.photos.get(el.dataset.id); if (p) placeForPhotos([p], '이 사진'); },
   impReset: () => { (st.imp?.urls || []).forEach(u => URL.revokeObjectURL(u)); st.imp = null; render(); },
   viewer: el => openViewer(el.dataset.id),
   origDrop: el => dropOriginal(el.dataset.id),
@@ -298,12 +302,22 @@ const ACT = {
     if (!kind) return;
     let name, members = [];
     if (kind === 'person') {
-      const how = await listPick('친구를 어떻게 넣을까요?', '', [{ k: 'book', label: '주소록에서 고르기', small: '이름·번호를 그대로 가져와요', icon: 'address-book' }, { k: 'type', label: '직접 입력', icon: 'pencil-simple' }]);
+      let how = await listPick('친구를 어떻게 넣을까요?', '', [{ k: 'book', label: '주소록에서 고르기', small: canPickContacts() ? '이름·번호를 그대로 가져와요' : `${browserName()}은(는) 주소록 창이 없어 연락처 파일로 불러와요`, icon: 'address-book' }, { k: 'type', label: '직접 입력', small: '이름과 전화번호를 적어요', icon: 'pencil-simple' }]);
       if (!how) return;
       if (how === 'book') {
-        let list;
-        try { list = await pickContacts(false); } catch (e) { return toast('주소록을 열지 못했어요: ' + (e.message || e), 4000); }
-        if (!list || !list.length) return toast('고른 연락처가 없어요. 연락처를 눌러 체크한 뒤 ‘완료’를 눌러 주세요', 4000);
+        /* 주소록에서 돌아온 결과는 토스트가 아니라 창으로 꼭 알려 줘요 (그냥 빠져나온 것처럼 보이지 않게) */
+        let list, err = '';
+        try { list = await pickContacts(false); } catch (e) { err = e.message || String(e); }
+        if (!list || !list.length) {
+          const k = await listPick(err ? '주소록을 열지 못했어요' : '주소록에서 받은 연락처가 없어요',
+            `${err ? '오류: ' + err + ' · ' : ''}${browserName()} · ${canPickContacts() ? '주소록 창 지원' : '주소록 창 미지원'}. 직접 입력하면 바로 넣을 수 있어요.`,
+            [{ k: 'type', label: '직접 입력하기', small: '이름과 전화번호', icon: 'pencil-simple' }, { k: 'retry', label: '주소록 다시 열기', icon: 'address-book' }]);
+          if (k === 'retry') return ACT.newGroup({ dataset: { kind: 'person' } });
+          if (k !== 'type') return;
+          how = 'type';
+        }
+      }
+      if (how === 'book') {
         let c = list[0];
         if (list.length > 1) {
           const k = await listPick('누구를 넣을까요?', '', list.slice(0, 50).map((x, i) => ({ k: String(i), label: x.name, small: x.tel, icon: 'user' }))); if (k == null) return;
@@ -314,6 +328,11 @@ const ACT = {
         if (dup) { toast(`${dup.name} 님은 이미 연락처 친구에 있어요`); go('#group/' + dup.id); return; }
         name = c.name; members = [{ id: uid(), name: c.name, tel: c.tel }];
       }
+      if (how === 'type') {
+        name = await promptBox('친구 이름', '이름', '', '예: 김철수'); if (!name) return;
+        const tel = await promptBox('전화번호 (선택)', '앱 친구로 초대할 때 문자로 보내요. 비워 둬도 돼요', '', '010-0000-0000', 'tel');
+        members = [{ id: uid(), name, tel: tel || '' }];
+      }
     }
     if (!name) name = await promptBox(kind === 'group' ? '모임 이름' : '친구 이름', kind === 'group' ? '예: 대학동창, 등산 동호회' : '예: 친구A', '');
     if (!name) return;
@@ -322,7 +341,7 @@ const ACT = {
     const g = { id: uid(), name, kind, channel: ch || 'kakao', members, unseen: 0, createdAt: Date.now() };
     await saveGroup(g); go('#group/' + g.id);
     if (kind === 'person') {
-      toast(`${name} 님을 연락처 친구에 넣었어요`);
+      toast(`${name} 님을 연락처 친구에 넣었어요`, 4000);
       /* 로그인돼 있으면 바로 '앱 친구로 초대' 단계로 */
       if (typeof signedIn === 'function' && signedIn()) setTimeout(() => ACT.inviteContact({ dataset: { tel: (members[0] && members[0].tel) || '', name } }), 400);
     }
@@ -573,12 +592,22 @@ async function installFromLink() {
    안드로이드 크롬: 휴대폰 주소록 창을 바로 엽니다.
    아이폰·삼성 인터넷·PC: 웹앱에 주소록 창이 없어, 연락처 앱에서 내보낸 연락처 파일(.vcf)을 읽습니다. */
 const canPickContacts = () => 'contacts' in navigator && 'ContactsManager' in window;
+const browserName = () => { const u = navigator.userAgent;
+  return /KAKAOTALK/i.test(u) ? '카카오톡 안 브라우저' : /SamsungBrowser/.test(u) ? '삼성 인터넷' : /NAVER/.test(u) ? '네이버 앱' : /; wv\)/.test(u) ? '앱 안 브라우저' : /iPhone|iPad/.test(u) ? '아이폰' : /Chrome/.test(u) ? '크롬' : '이 브라우저'; };
+/* 주소록을 고르는 사이 앱이 다시 시작됐으면 (휴대폰 메모리가 모자라면 그래요) 알려 줘요 */
+setTimeout(() => {
+  const t = +sessionStorage.getItem('pickingContacts') || 0; sessionStorage.removeItem('pickingContacts');
+  if (t && Date.now() - t < 10 * 60000) listPick('주소록에서 돌아오는 사이 앱이 다시 시작됐어요', '휴대폰이 메모리를 아끼려고 앱을 닫았다 열어서 고른 연락처를 받지 못했어요. 직접 입력하면 바로 넣을 수 있어요.',
+    [{ k: 'type', label: '직접 입력하기', icon: 'pencil-simple' }, { k: 'book', label: '주소록 다시 열기', icon: 'address-book' }]).then(k => { if (k) { go('#community'); ACT.newGroup({ dataset: { kind: 'person' } }); } });
+}, 1200);
 async function pickContacts(multiple) {
   if (canPickContacts()) {
     try {
-      const l = await navigator.contacts.select(['name', 'tel'], { multiple });
-      return l.map(c => ({ name: ((c.name && c.name[0]) || (c.tel && c.tel[0]) || '이름 없음').trim(), tel: (c.tel && c.tel[0]) || '' })).sort(byName);
-    } catch (e) { /* 막혔으면 파일로 */ }
+      sessionStorage.setItem('pickingContacts', String(Date.now()));
+      let l;
+      try { l = await navigator.contacts.select(['name', 'tel'], { multiple }); } finally { sessionStorage.removeItem('pickingContacts'); }
+      return (l || []).map(c => ({ name: ((c.name && c.name[0]) || (c.tel && c.tel[0]) || '이름 없음').trim(), tel: (c.tel && c.tel[0]) || '' })).sort(byName);
+    } catch (e) { if (e && e.name === 'InvalidStateError') throw new Error('주소록 창이 이미 열려 있어요'); /* 막혔으면 파일로 */ }
   }
   const list = await contactsFromFile();
   if (list) list.sort(byName);
@@ -600,9 +629,21 @@ function contactsFromFile() {
       <ol class="guide">${how.map(x => `<li>${x}</li>`).join('')}</ol>
       <label class="btn gold full" style="cursor:pointer">${icoPlain('address-book', '', 'ph-duotone')}연락처 파일(.vcf) 고르기
         <input type="file" accept=".vcf,text/vcard,text/x-vcard,text/directory" multiple hidden data-vcf></label>
+      <p class="note" data-vcfmsg style="margin:8px 0 0"></p>
       <button class="btn full" type="button" data-x style="margin-top:8px">닫기</button>`);
     s.el.querySelector('[data-x]').addEventListener('click', () => s.close(null));
-    s.el.querySelector('[data-vcf]').addEventListener('change', async e => {
+    const vin = s.el.querySelector('[data-vcf]'); let got = false;
+    vin.addEventListener('click', () => {
+      got = false;
+      window.addEventListener('focus', () => setTimeout(() => {
+        if (got) return;
+        const m = s.el.querySelector('[data-vcfmsg]');
+        if (m) m.innerHTML = '연락처 파일을 받지 못했어요. 주소록 앱에서 ‘완료’를 누르면 파일이 오지 않는 경우가 있어요. 닫고 <b>직접 입력</b>을 써 주세요.';
+        toast('연락처 파일을 받지 못했어요', 3500);
+      }, 1500), { once: true });
+    });
+    vin.addEventListener('change', async e => {
+      got = true;
       const txt = (await Promise.all([...e.target.files].map(f => f.text()))).join('\n');
       const list = parseVCF(txt);
       if (!list.length) { toast('파일에서 연락처를 찾지 못했어요. .vcf 파일인지 확인해 주세요'); return; }
@@ -838,7 +879,8 @@ async function runImport() {
     if (a) a.textContent = t; if (b) b.style.width = im.prog + '%';
   };
   let aiFail = false;
-  if (im.autoCls || im.autoTxt) {
+  const useAI = (im.autoCls && !im.targetId) || im.autoTxt;
+  if (useAI) {
     try { await AI.load(t => upd(t + ' (처음 한 번, 약 10MB)')); } catch (e) { aiFail = true; }
   }
   const bands = {}, folders = {}; let noDate = 0, n = 0, failed = 0, geo = 0;
@@ -853,13 +895,14 @@ async function runImport() {
       const reg = AI.region(ex.lat, ex.lng);
       const p = { id: uid(), createdAt: Date.now(), takenAt, dateSource: ex.date ? 'exif' : 'file', band, folderIds: [], title: '', content: '', autoText: false,
         labelsKo: [], category: '', persons: 0, region: reg ? reg.name : '', lat: ex.lat, lng: ex.lng, w: prep.w, h: prep.h, edit: null, musicId: null, fileName: file.name };
-      if (im.autoCls || im.autoTxt) {
+      if (useAI && !aiFail) {
         const a = await AI.analyze(prep.thumbCv, { region: reg, away: isAway(reg) });
         Object.assign(p, { category: a.category, labelsKo: a.labelsKo, persons: a.persons });
-        if (im.autoCls && !im.target) { const fid = assignFolder(p, a); p.folderIds = [fid]; const nm = folderPathText(fid).split(' › ').slice(1).join(' › '); folders[nm] = (folders[nm] || 0) + 1; }
+        if (im.autoCls && !im.targetId) { const fid = assignFolder(p, a); p.folderIds = [fid]; const nm = folderPathText(fid).split(' › ').slice(1).join(' › '); folders[nm] = (folders[nm] || 0) + 1; }
         if (im.autoTxt) { const t = AI.compose(p); p.title = t.title; p.content = t.content; p.autoText = true; }
       }
-      if (im.target) { const tf = ensureFolder(band, im.target); p.folderIds = [tf.id]; folders[im.target] = (folders[im.target] || 0) + 1; }
+      const tf = im.targetId && st.folders.get(im.targetId);
+      if (tf) { p.folderIds = [tf.id]; folders[tf.name] = (folders[tf.name] || 0) + 1; }
       if (p.lat != null) geo++;
       await DB.put('blobs', { id: p.id, orig: prep.orig, hi: prep.hi, full: prep.full, thumb: prep.thumb });
       p.keepOrig = !!prep.orig;
@@ -870,8 +913,8 @@ async function runImport() {
   const bl = Object.entries(bands).map(([b, c]) => [+b, c]).sort((a, b) => a[0] - b[0]);
   const goBand = (bl.slice().sort((a, b) => b[1] - a[1])[0] || [curBand()])[0];
   (im.urls || []).forEach(u => URL.revokeObjectURL(u));
-  st.imp = { files: [], urls: [], running: false, status: '', prog: 0, autoCls: im.autoCls, autoTxt: im.autoTxt, keepOrig: im.keepOrig, target: '',
-    done: { count: n, bands: bl, folders: Object.entries(folders).sort((a, b) => b[1] - a[1]), noDate, aiFail, goBand, geo } };
+  st.imp = { files: [], urls: [], running: false, status: '', prog: 0, autoCls: im.autoCls, autoTxt: im.autoTxt, keepOrig: im.keepOrig, targetId: '',
+    done: { count: n, bands: bl, folders: Object.entries(folders).sort((a, b) => b[1] - a[1]), noDate, aiFail, goBand, geo, targetId: im.targetId && st.folders.has(im.targetId) ? im.targetId : '' } };
   render();
   if (failed) toast(`${failed}장은 열 수 없는 형식이라 건너뛰었어요`, 4000);
 }

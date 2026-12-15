@@ -229,6 +229,19 @@ function mapPlaces(band) {
   return [...m.values()].map(e => ({ ...e, lat: e.lat / e.n, lng: e.lng / e.n })).sort((a, b) => a.first - b.first);
 }
 const inKorea = p => p.lat > 32.8 && p.lat < 39 && p.lng > 124 && p.lng < 132;
+const topFoldersAll = () => [...st.folders.values()].filter(f => !f.parentId).sort((a, b) => a.band - b.band || a.createdAt - b.createdAt);
+const inFolderDeep = (p, f) => p.folderIds.some(id => id === f.id || st.folders.get(id)?.parentId === f.id);
+/* 위치가 있는 사진 / 없는 사진 (아카이빙 맵의 ‘위치가 있는 사진’ 칸을 누르면) */
+function vGeo() {
+  const band = st.mapBand, all = [...st.photos.values()].filter(p => band === 'all' || p.band === band).sort(byDateDesc);
+  const yes = all.filter(p => p.lat != null), no = all.filter(p => p.lat == null);
+  return `<section class="view">${header('사진 위치', { back: '#map', sub: band === 'all' ? '모든 나이대' : bandLabel(band) })}
+    <div class="row"><h2>${icon('map-pin', 's')} 위치가 있는 사진 <small>${yes.length}장</small></h2></div>
+    ${yes.length ? photoGrid(yes, false) : '<p class="note" style="margin:0 18px 14px">아직 없어요.</p>'}
+    <div class="row"><h2>위치가 없는 사진 <small>${no.length}장</small></h2>${no.length ? `<button class="chip goldf" type="button" data-act="placeMany">${icoPlain('map-pin', 's')}한꺼번에 장소 정하기</button>` : ''}</div>
+    ${no.length ? `<p class="note" style="margin:0 18px 10px">안드로이드의 <b>갤러리 고르기 창은 사진의 위치 정보를 지우고</b> 보내요. 그래서 위치 태그를 켜고 찍었어도 여기에 들어올 수 있어요.<br>· 사진을 눌러 <b>‘위치 없음 · 장소 정하기’</b>로 한 장씩, 또는 위 버튼으로 여러 장을 한꺼번에 정해요.<br>· 다음에 가져올 때는 가져오기 화면의 <b>‘파일에서 고르기’</b>를 쓰면 위치가 남을 수 있어요.</p>${photoGrid(no, false)}` : ''}
+  </section>${dock()}`;
+}
 function vMap() {
   const band = st.mapBand, places = mapPlaces(band), all = mapPlaces('all');
   const withLoc = [...st.photos.values()].filter(p => p.lat != null && (band === 'all' || p.band === band)).length;
@@ -241,8 +254,8 @@ function vMap() {
       <p class="maploading" data-maploading>지도를 불러오는 중…</p></div>
     <nav class="ages" aria-label="나이대"><div class="rail">${bands.map(b => `<button class="age${band === b ? ' on' : ''}" type="button" data-act="mapBand" data-b="${b}">${bandLabel(b)}</button>`).join('')}
       <button class="age all${band === 'all' ? ' on' : ''}" type="button" data-act="mapBand" data-b="all">All</button></div></nav>
-    <div class="sum"><div class="box"><b>${places.length}곳</b><small>추억이 있는 곳${places.some(p => p.abroad) ? ` · 해외 ${places.filter(p => p.abroad).length}곳` : ''}</small></div>
-      <div class="box"><b>${withLoc}장</b><small>위치가 있는 사진 · 전체 ${band === 'all' ? st.photos.size : photosOfBand(band).length}장</small></div></div>
+    <div class="sum"><button class="box" type="button" data-act="${places.length ? 'mapPlaces' : 'go'}" data-to="#geo"><b>${places.length}곳</b><small>추억이 있는 곳${places.some(p => p.abroad) ? ` · 해외 ${places.filter(p => p.abroad).length}곳` : ''}</small><i class="more">${icoPlain('caret-right', 's', 'ph-bold')}</i></button>
+      <button class="box" type="button" data-act="go" data-to="#geo"><b>${withLoc}장</b><small>위치가 있는 사진 · 전체 ${band === 'all' ? st.photos.size : photosOfBand(band).length}장</small><i class="more">${icoPlain('caret-right', 's', 'ph-bold')}</i></button></div>
     ${places.length ? `<div class="row"><h2>다녀온 순서 <small>점선 = 이동 경로</small></h2></div>
       <div class="plist">${places.map(p => `<button class="place" type="button" data-act="go" data-to="#search/${encodeURIComponent(p.name)}">${ph(p.cover)}
         <span class="f"><b>${esc(p.name)}</b><small>${p.first < Infinity ? fmtMonth(p.first) : '날짜 없음'} · 사진 ${p.n}장</small></span><span class="tag real">${bandLabel(p.band)}</span></button>`).join('')}</div>`
@@ -356,6 +369,15 @@ function socialAfter(r, a) {
 Object.assign(ACT, {
   homeCat: el => { st.homeCat = el.dataset.c; render(); },
   comTab: el => { st.comTab = el.dataset.t; if (el.dataset.t === 'media' && ytKey() && !st.yt[st.ytTab]) loadYT(st.ytTab); render(); },
+  mapPlaces: () => { const l = app.querySelector('.plist'); if (l) l.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
+  placeMany: async () => {
+    const band = st.mapBand, no = [...st.photos.values()].filter(p => p.lat == null && (band === 'all' || p.band === band)).sort(byDateDesc);
+    const k = await listPick('어떤 사진에 정할까요?', '', [{ k: 'all', label: `위치 없는 사진 모두 (${no.length}장)`, icon: 'images' },
+      ...topFoldersAll().filter(f => no.some(p => inFolderDeep(p, f))).map(f => ({ k: f.id, label: folderPathText(f.id), small: no.filter(p => inFolderDeep(p, f)).length + '장', icon: 'folder-simple' }))]);
+    if (!k) return;
+    const f = k === 'all' ? null : st.folders.get(k);
+    placeForPhotos(f ? no.filter(p => inFolderDeep(p, f)) : no, f ? f.name : '위치 없는 사진');
+  },
   mapView: el => { st.mapView = el.dataset.v; render(); },
   mapBand: el => { st.mapBand = el.dataset.b === 'all' ? 'all' : +el.dataset.b; render(); },
   findFriend: () => { st.comTab = 'friends'; go('#community'); setTimeout(() => app.querySelector('[data-form=ffind] input')?.focus(), 80); },

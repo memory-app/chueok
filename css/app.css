@@ -515,3 +515,14 @@ i.i{filter:drop-shadow(0 0 3px rgb(var(--g)/.35))}
 /* 새 버전 안내 띠 */
 .updbar{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 8px);transform:translateX(-50%);z-index:60;display:flex;align-items:center;gap:6px;
   padding:9px 16px;border-radius:999px;border:0;background:var(--metalBtn);color:var(--btnInk);font:700 13.5px/1 inherit;box-shadow:0 6px 18px rgba(0,0,0,.45);white-space:nowrap}
+/* 가져오기: 고르기 두 버튼 · 가운데 큰 버튼 */
+.pickrow{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pickrow .btn{flex-direction:column;gap:2px;min-height:58px;padding:8px 6px;font-size:14px}
+.pickrow .btn small{font-size:11px;font-weight:500;opacity:.8}
+.cbtns{display:flex;flex-direction:column;align-items:center;gap:10px;margin-top:14px}
+.cbtns .btn{width:min(100%,300px);justify-content:center}
+.btn.big{min-height:56px;font-size:17px}
+/* 아카이빙 맵: 누를 수 있는 칸 */
+.sum .box{position:relative;text-align:left;color:inherit;font:inherit;cursor:pointer}
+.sum .box .more{position:absolute;right:10px;top:12px;color:var(--gold2);opacity:.8}
+.sum .box:active{transform:scale(.98)}

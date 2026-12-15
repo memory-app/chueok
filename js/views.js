@@ -18,13 +18,20 @@ const searchBox = (v = '') => `<form class="search" data-form="search" role="sea
 /* 아래 메뉴 5칸: 홈 · 아카이빙 맵 · (가운데) 가져오기 · 커뮤니티 · 내 보관소 */
 const TABS = [['home', 'house', '홈', '#home'], ['map', 'map-trifold', '아카이빙 맵', '#map'], ['import', 'plus', '가져오기', '#import'],
   ['community', 'users-three', '커뮤니티', '#community'], ['me', 'user-circle', '내 보관소', '#me']];
-const tabOf = r => ({ home: 'home', band: 'me', f: 'me', all: 'me', allf: 'me', search: 'home', photo: 'me', pub: 'me', settings: 'me', map: 'map', community: 'community', group: 'community', u: 'community', chat: 'community', me: 'me', profile: 'me' })[r] || 'home';
+const tabOf = r => ({ home: 'home', band: 'me', f: 'me', all: 'me', allf: 'me', search: 'home', photo: 'me', pub: 'me', settings: 'me', map: 'map', geo: 'map', community: 'community', group: 'community', u: 'community', chat: 'community', me: 'me', profile: 'me' })[r] || 'home';
 const dock = () => {
   const cur = tabOf((location.hash || '#home').slice(1).split('/')[0]), badge = unseenTotal() + (st.cloud ? st.cloud.unread || 0 : 0);
   return `<nav class="tabbar" aria-label="메뉴">${TABS.map(([k, ic, label, to]) => k === 'import'
-    ? `<button class="tb plus" type="button" data-act="go" data-to="${to}"><span class="pl">${icoPlain('plus', '', 'ph-bold')}</span>${label}</button>`
+    ? `<button class="tb plus" type="button" ${impCtx() ? `data-act="importTo" data-id="${impCtx()}"` : `data-act="go" data-to="${to}"`}><span class="pl">${icoPlain('plus', '', 'ph-bold')}</span>${label}</button>`
     : `<button class="tb${cur === k ? ' on' : ''}" type="button" data-act="go" data-to="${to}"${cur === k ? ' aria-current="page"' : ''}>${cur === k ? icoPlain(ic, '', 'ph-fill') : icon(ic)}${label}${k === 'community' && badge ? `<span class="nb">${badge}</span>` : ''}</button>`).join('')}</nav>`;
 };
+/* 지금 보고 있는 폴더 (폴더 화면, 또는 내 보관소에서 폴더 카테고리를 고른 상태) → 가져오기를 그 폴더로 */
+function impCtx() {
+  const [r, a] = (location.hash || '').slice(1).split('/');
+  if (r === 'f' && st.folders.has(a)) return a;
+  if (r === 'me' && st.homeCat) { const b = a ? +a : curBand(), f = topFolders(b).find(x => x.name === st.homeCat); if (f) return f.id; }
+  return '';
+}
 const unseenTotal = () => [...st.groups.values()].reduce((a, g) => a + (g.unseen || 0), 0);
 
 /* 내 프로필 (이 휴대폰에 저장, 테스트 서버에 로그인하면 함께 올라가요) */
@@ -285,35 +292,40 @@ function vSearch(q) {
   </section>${dock()}`;
 }
 
-/* ── 가져오기 ── */
+/* ── 가져오기 ──
+   폴더 화면(또는 폴더 카테고리)에서 들어오면 그 폴더로 바로 들어가요.
+   가장 중요한 버튼(가져오기·보러 가기)은 화면 가운데에 크게 */
 function vImport() {
-  const s = S.get(), im = st.imp || (st.imp = { files: [], urls: [], running: false, done: null, status: '', prog: 0, autoCls: s.autoCls, autoTxt: s.autoTxt, keepOrig: !!s.keepOrig });
+  const s = S.get(), im = st.imp || (st.imp = { files: [], urls: [], running: false, done: null, status: '', prog: 0, autoCls: s.autoCls, autoTxt: s.autoTxt, keepOrig: !!s.keepOrig, targetId: '' });
+  const tf = im.targetId ? st.folders.get(im.targetId) : null;
   if (im.done) {
-    const d = im.done;
-    return `<section class="view nodock">${header('가져오기 완료', { back: '#home' })}
+    const d = im.done, df = d.targetId ? st.folders.get(d.targetId) : null;
+    return `<section class="view nodock">${header('가져오기 완료')}
       <div class="empty-card" style="border-style:solid"><div class="orb">${icon('check-circle')}</div><h3>${d.count}장을 가져왔어요</h3>
-      <p>${d.bands.map(([b, n]) => `${bandKo(b)} ${n}장`).join(' · ')}</p></div>
-      ${d.folders.length ? `<div class="res">만들어지거나 채워진 폴더<br>${d.folders.map(([n, c]) => `<b>${esc(n)}</b> ${c}장`).join(', ')}</div>` : '<p class="note">자동 분류를 끄고 가져와서 각 나이대의 All 폴더에만 들어갔어요.</p>'}
-      <p class="note">${icon('map-pin', 's')} 위치 정보가 있는 사진 <b>${d.geo || 0}장</b> / ${d.count}장${d.count && !d.geo ? ' · 위치가 없어 아카이빙 맵에 핀이 꽂히지 않아요. 안드로이드 사진 선택 창은 위치 정보를 지우고 보내는 경우가 있어요. 폴더 메뉴의 ‘장소 정하기’로 직접 정할 수 있어요.' : ''}</p>
+      <p>${df ? `‘${esc(folderPathText(df.id))}’ 폴더에 넣었어요` : d.bands.map(([b, n]) => `${bandKo(b)} ${n}장`).join(' · ')}</p>
+      <div class="cbtns"><button class="btn gold big" type="button" data-act="go" data-to="${df ? '#f/' + df.id : '#me/' + d.goBand}">${icoPlain(df ? 'folder-open' : 'images', '', 'ph-bold')}${df ? `‘${esc(df.name)}’ 폴더 보기` : '보러 가기'}</button>
+        <button class="btn" type="button" data-act="impReset">더 가져오기</button></div></div>
+      ${!df && d.folders.length ? `<div class="res">만들어지거나 채워진 폴더<br>${d.folders.map(([n, c]) => `<b>${esc(n)}</b> ${c}장`).join(', ')}</div>` : ''}
+      <p class="note">${icon('map-pin', 's')} 위치 정보가 있는 사진 <b>${d.geo || 0}장</b> / ${d.count}장${d.count && !d.geo ? ` · 위치가 없어 아카이빙 맵에 핀이 꽂히지 않아요. 안드로이드의 <b>갤러리 고르기 창은 위치 정보를 지우고</b> 보내요. 다음엔 <b>‘파일에서 고르기’</b>로 고르면 위치가 남을 수 있어요. 지금 가져온 사진은 폴더 메뉴(⋯)의 ‘장소 정하기’로 정할 수 있어요.` : ''}</p>
       ${d.noDate ? `<p class="note">${icon('calendar-x', 's')} 촬영 날짜가 없는 사진 ${d.noDate}장은 파일 날짜로 나이대를 정했어요. 사진을 열어 ‘나이대 바꾸기’로 고칠 수 있어요.</p>` : ''}
-      ${d.aiFail ? '<p class="note">AI 모델을 불러오지 못해 날짜·위치로만 정리했어요. 인터넷 연결 후 각 나이대 All 폴더의 ‘분류’로 다시 할 수 있어요.</p>' : ''}
-      <div class="btns"><button class="btn" type="button" data-act="impReset">더 가져오기</button><button class="btn gold" type="button" data-act="go" data-to="#me/${d.goBand}">보러 가기</button></div></section>`;
+      ${d.aiFail ? '<p class="note">AI 모델을 불러오지 못해 날짜·위치로만 정리했어요. 인터넷 연결 후 각 나이대 All 폴더의 ‘분류’로 다시 할 수 있어요.</p>' : ''}</section>`;
   }
-  const n = im.files.length;
-  const pick = `<label class="btn ${n ? '' : 'gold '}full" style="cursor:pointer">${icoPlain('images', '', 'ph-duotone')}${n ? '다시 고르기' : '갤러리에서 사진 고르기'}
-    <input type="file" accept="image/*" multiple hidden data-pick="photos"${im.running ? ' disabled' : ''}></label>`;
-  return `<section class="view nodock">${header('가져오기', { back: '#home', right: n ? `<span class="chip">${n}장 선택</span>` : '' })}
+  const n = im.files.length, dis = im.running ? ' disabled' : '';
+  const pick = `<div class="pickrow"><label class="btn ${n ? '' : 'gold '}" style="cursor:pointer">${icoPlain('images', '', 'ph-duotone')}${n ? '다시 고르기' : '갤러리에서 고르기'}
+      <input type="file" accept="image/*" multiple hidden data-pick="photos"${dis}></label>
+    <label class="btn" style="cursor:pointer">${icoPlain('folder-open', '', 'ph-duotone')}파일에서 고르기<small>위치 정보 유지</small>
+      <input type="file" multiple hidden data-pick="photos"${dis}></label></div>`;
+  return `<section class="view nodock">${header(tf ? `‘${esc(tf.name)}’에 가져오기` : '가져오기', { back: tf ? '#f/' + tf.id : '#home', right: n ? `<span class="chip">${n}장 선택</span>` : '' })}
     ${n ? `<div class="thumbs">${im.urls.slice(0, 7).map(u => `<div class="t"><img src="${u}" alt=""></div>`).join('')}${n > 7 ? `<div class="t more">+${n - 7}</div>` : ''}</div>` : ''}
-    <div style="padding:0 16px 12px">${pick}</div>
-    <button class="opt" type="button" data-act="impTarget"${im.running ? ' disabled' : ''}><span>넣을 폴더<small>${im.target ? `‘${esc(im.target)}’ 폴더에 넣어요 (사진 날짜의 나이대마다 같은 이름 폴더)` : '자동 분류 (사진 내용·장소를 보고 폴더를 골라요)'}</small></span><span class="chip${im.target ? ' goldf' : ''}">${im.target ? esc(im.target) : '자동'}</span></button>
-    ${n ? '' : '<p class="note">안드로이드는 고르는 창에서 구글 포토 사진도 선택할 수 있어요. 카톡으로 받은 사진은 갤러리의 KakaoTalk 폴더에 있어요.</p>'}
-    <button class="opt" type="button" data-act="impOpt" data-k="autoCls"${im.running ? ' disabled' : ''}><span>폴더 자동 분류<small>사진 내용·장소를 보고 폴더를 만들어 넣어요 (무료 AI, 휴대폰 안에서 처리)</small></span><i class="tg" role="switch" aria-checked="${im.autoCls}"></i></button>
-    <button class="opt" type="button" data-act="impOpt" data-k="autoTxt"${im.running ? ' disabled' : ''}><span>제목·내용 자동 생성<small>날짜·장소·사진 속 낱말로 문장을 만들어요</small></span><i class="tg" role="switch" aria-checked="${im.autoTxt}"></i></button>
-    <button class="opt" type="button" data-act="impOpt" data-k="keepOrig"${im.running ? ' disabled' : ''}><span>원본도 함께 보관<small>${im.keepOrig ? '사진 1장당 3~5MB를 더 써요' : '끄면 고화질 1장만 보관해 공간을 약 1/7만 써요. 아끼는 사진은 나중에 원본을 따로 넣을 수 있어요'}</small></span><i class="tg" role="switch" aria-checked="${!!im.keepOrig}"></i></button>
-    <button class="opt off" type="button" data-act="soon" data-msg="AI 글쓰기는 유료 AI 연결이 필요해 준비 중이에요">${icon('lock-simple', 's')}<span>AI 글쓰기 · 더 자연스러운 문장<small>유료 AI 연결 필요</small></span><span class="tag soon">준비 중</span></button>
-    ${!s.home && im.autoCls ? '<p class="note">설정에서 ‘사는 곳’을 정하면 다른 지역에서 찍은 사진을 여행으로 더 잘 구분해요.</p>' : ''}
+    <div style="padding:0 16px 10px">${pick}</div>
+    ${n ? `<div class="cbtns" style="padding:4px 16px 14px"><button class="btn gold big" type="button" data-act="impRun"${dis}>${im.running ? '가져오는 중…' : `${icoPlain('download-simple', '', 'ph-bold')}${n}장 ${tf ? `‘${esc(tf.name)}’에 ` : ''}가져오기`}</button></div>` : ''}
     ${im.running || im.status ? `<p class="note" data-imp-status>${esc(im.status)}</p><div class="bar"><i data-imp-bar style="width:${im.prog}%"></i></div>` : ''}
-    <div style="padding:12px 16px"><button class="btn gold full" type="button" data-act="impRun"${!n || im.running ? ' disabled' : ''}>${im.running ? '가져오는 중…' : n ? `${n}장 가져오기` : '사진을 먼저 골라 주세요'}</button></div>
+    ${n ? '' : '<p class="note">갤러리에서 고르면 빠르지만 안드로이드는 사진의 위치 정보를 지우고 보내요. 아카이빙 맵에 핀이 꽂히게 하려면 ‘파일에서 고르기’ → 내장 메모리 › DCIM › Camera 에서 고르세요.</p>'}
+    <button class="opt" type="button" data-act="impTarget"${dis}><span>넣을 폴더<small>${tf ? `‘${esc(folderPathText(tf.id))}’ 폴더에 넣어요` : '자동 분류 (사진 내용·장소를 보고 폴더를 골라요)'}</small></span><span class="chip${tf ? ' goldf' : ''}">${tf ? esc(tf.name) : '자동'}</span></button>
+    ${tf ? '' : `<button class="opt" type="button" data-act="impOpt" data-k="autoCls"${dis}><span>폴더 자동 분류<small>사진 내용·장소를 보고 폴더를 만들어 넣어요 (무료 AI, 휴대폰 안에서 처리)</small></span><i class="tg" role="switch" aria-checked="${im.autoCls}"></i></button>`}
+    <button class="opt" type="button" data-act="impOpt" data-k="autoTxt"${dis}><span>제목·내용 자동 생성<small>날짜·장소·사진 속 낱말로 문장을 만들어요</small></span><i class="tg" role="switch" aria-checked="${im.autoTxt}"></i></button>
+    <button class="opt" type="button" data-act="impOpt" data-k="keepOrig"${dis}><span>원본도 함께 보관<small>${im.keepOrig ? '사진 1장당 3~5MB를 더 써요' : '끄면 고화질 1장만 보관해 공간을 약 1/7만 써요. 아끼는 사진은 나중에 원본을 따로 넣을 수 있어요'}</small></span><i class="tg" role="switch" aria-checked="${!!im.keepOrig}"></i></button>
+    ${!s.home && im.autoCls && !tf ? '<p class="note">설정에서 ‘사는 곳’을 정하면 다른 지역에서 찍은 사진을 여행으로 더 잘 구분해요.</p>' : ''}
   </section>`;
 }
 
@@ -334,7 +346,7 @@ function vPhoto(id, ctx) {
       <div class="lbl">내용</div>
       <div class="field ta"><textarea data-field="content" placeholder="이날의 이야기" maxlength="1000" aria-label="내용">${esc(p.content)}</textarea></div>
       <div class="kv"><span>${icon('calendar-blank', 's')}${fmtDate(p.takenAt)}${p.dateSource === 'file' ? ' <span class="tag warn">촬영 날짜 없음</span>' : ''}</span>
-        ${p.region ? `<span>${icon('map-pin', 's')}${esc(p.region)}</span>` : ''}
+        <button class="chip" type="button" data-act="placePhoto" data-id="${p.id}">${icon('map-pin', 's')}${p.region ? esc(p.region) + (p.geoManual ? ' (직접 정함)' : '') : (p.lat != null ? '위치 있음' : '위치 없음 · 장소 정하기')}</button>
         <span>${icon('hourglass-medium', 's')}${bandKo(p.band)} (${ageAt(p.takenAt || Date.now())}살 무렵)</span></div>
       <div class="sub" style="margin-bottom:10px">${p.folderIds.map(fid => st.folders.get(fid) ? `<button class="chip" type="button" data-act="go" data-to="#f/${fid}">${icon('folder', 's')}${folderPathText(fid)}</button>` : '').join('') || '<span class="tag soon">폴더 없음 · 미분류</span>'}
         <button class="chip" type="button" data-act="reband" data-id="${p.id}">${icon('arrows-left-right', 's')}나이대 바꾸기</button>

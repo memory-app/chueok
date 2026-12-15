@@ -1,7 +1,7 @@
 {
   "name": "은하수",
   "short_name": "은하수",
-  "description": "은하수: 기억 아카이빙 소셜 앱 — 나이대별로 사진을 정리하고 친구·모임과 나누는 추억 보관 앱 (테스트 버전)",
+  "description": "은하수: 기억 아카이빙 — 나이대별로 사진을 정리하고 친구·모임과 나누는 추억 보관 앱 (테스트 버전)",
   "lang": "ko",
   "start_url": "./#home",
   "scope": "./",
@@ -9,6 +9,7 @@
   "orientation": "portrait",
   "background_color": "#0a1330",
   "theme_color": "#0a1330",
+  "related_applications": [{ "platform": "webapp", "url": "https://memory-app.github.io/chueok/manifest.webmanifest" }],
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },

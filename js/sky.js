@@ -18,28 +18,28 @@
 
     /* 은하수 띠: 왼쪽 아래에서 오른쪽 위로 비스듬히 */
     const cx = W * .52, cy = H * .46, ang = -1.05, dx = Math.cos(ang), dy = Math.sin(ang);
-    const L = Math.hypot(W, H) * .62, band = Math.min(W, H) * .34;
+    const L = Math.hypot(W, H) * .62, band = Math.min(W, H) * .4;
     const at = (t, off) => [cx + dx * t - dy * off, cy + dy * t + dx * off];
 
     c.clearRect(0, 0, W, H);
     c.globalCompositeOperation = 'lighter';
     /* 1) 뿌연 빛 구름 */
-    const tints = [[150, 170, 255], [205, 215, 255], [255, 222, 196], [190, 140, 235], [120, 200, 255]];
-    for (let i = 0; i < 340; i++) {
+    const tints = [[150, 170, 255], [205, 215, 255], [255, 222, 196], [176, 140, 240], [120, 190, 255]];
+    for (let i = 0; i < 420; i++) {
       const t = (r() * 2 - 1) * L, off = gauss(r) * band * .42 * (1 - Math.abs(t) / L * .35);
       const [x, y] = at(t, off), rad = band * (.18 + r() * .55);
       const core = Math.exp(-Math.pow((t - L * .18) / (L * .32), 2));       /* 은하 중심부는 더 밝고 따뜻하게 */
       const col = core > .55 && r() < .6 ? tints[2] : tints[Math.floor(r() * tints.length)];
-      const a = (.008 + r() * .014) * (.7 + core * .6);   /* 은은하게: 눈부시지 않도록 아주 옅게 */
+      const a = (.016 + r() * .022) * (.7 + core * .55);  /* 띠가 보이되 눈부시지 않을 만큼 (참고 시안 정도) */
       const g = c.createRadialGradient(x, y, 0, x, y, rad);
       g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(1, `rgba(${col},0)`);
       c.fillStyle = g; c.fillRect(x - rad, y - rad, rad * 2, rad * 2);
     }
     /* 2) 띠 안의 촘촘한 별 */
-    for (let i = 0; i < 1500; i++) {
+    for (let i = 0; i < 2200; i++) {
       const t = (r() * 2 - 1) * L, off = gauss(r) * band * .3;
       const [x, y] = at(t, off), s = r() < .96 ? .35 + r() * .55 : .9 + r() * .7;
-      c.fillStyle = `rgba(230,236,255,${.08 + r() * .3})`;
+      c.fillStyle = `rgba(230,236,255,${.12 + r() * .38})`;
       c.beginPath(); c.arc(x, y, s, 0, 7); c.fill();
     }
     /* 3) 어두운 먼지 띠 (띠 한가운데를 따라 갈라지는 무늬) */
@@ -49,7 +49,7 @@
       const [x, y] = at(t, off), rx = band * (.12 + r() * .3), ry = rx * (.18 + r() * .25);
       c.save(); c.translate(x, y); c.rotate(ang + (r() - .5) * .5); c.scale(1, ry / rx);
       const g = c.createRadialGradient(0, 0, 0, 0, 0, rx);
-      g.addColorStop(0, `rgba(6,9,26,${.05 + r() * .06})`); g.addColorStop(1, 'rgba(6,9,26,0)');
+      g.addColorStop(0, `rgba(6,9,26,${.08 + r() * .08})`); g.addColorStop(1, 'rgba(6,9,26,0)');
       c.fillStyle = g; c.beginPath(); c.arc(0, 0, rx, 0, 7); c.fill(); c.restore();
     }
     /* 4) 하늘 전체의 별 + 반짝이는 큰 별 몇 개 */
@@ -59,7 +59,7 @@
       c.fillStyle = `rgba(${r() < .2 ? "255,236,214" : r() < .3 ? "206,222,255" : "255,255,255"},${.1 + r() * .4})`;
       c.beginPath(); c.arc(x, y, s, 0, 7); c.fill();
     }
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 6; i++) {
       const x = r() * W, y = r() * H, rad = 4 + r() * 6;
       const g = c.createRadialGradient(x, y, 0, x, y, rad);
       g.addColorStop(0, 'rgba(255,255,255,.55)'); g.addColorStop(.12, 'rgba(220,230,255,.16)'); g.addColorStop(1, 'rgba(200,215,255,0)');

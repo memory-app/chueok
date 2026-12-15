@@ -1,8 +1,8 @@
 /* 앱 화면 파일을 기억해 두어 빨리 열리게 합니다. 사진은 IndexedDB에 따로 저장돼요. */
-const CACHE = 'chueok-v7';
+const CACHE = 'chueok-v8';
 /* 글꼴·아이콘·AI 모델 보관함 (이름이 바뀌지 않아야 앱을 고쳐도 AI 모델을 다시 받지 않아요) */
 const EXT = 'chueok-ext-2';
-const SHELL = ['./', 'index.html', 'css/app.css', 'js/config.js', 'js/sky.js', 'js/db.js', 'js/photo.js', 'js/ai.js', 'js/core.js', 'js/views.js', 'js/actions.js',
+const SHELL = ['./', 'index.html', 'css/app.css', 'js/config.js', 'js/sky.js', 'js/db.js', 'js/photo.js', 'js/ai.js', 'js/core.js', 'js/views.js', 'js/cloud.js', 'js/actions.js', 'js/social.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -22,7 +22,8 @@ self.addEventListener('fetch', e => {
       .catch(() => caches.match(e.request, { ignoreSearch: true })));
     return;
   }
-  if (/fonts\.(googleapis|gstatic)\.com|unpkg\.com|cdn\.jsdelivr\.net|tfhub\.dev|kaggle\.com|storage\.googleapis\.com/.test(u.host)) {
+  /* 테스트 서버 대화·데이터(firestore, 로그인)는 절대 보관하지 않아요. Firebase 프로그램 파일만 보관 */
+  if (/fonts\.(googleapis|gstatic)\.com|unpkg\.com|cdn\.jsdelivr\.net|tfhub\.dev|kaggle\.com|storage\.googleapis\.com/.test(u.host) || (u.host === 'www.gstatic.com' && u.pathname.startsWith('/firebasejs/'))) {
     e.respondWith(caches.match(e.request).then(hit => hit || fetch(e.request).then(r => {
       /* 정상 응답만 보관: 내용을 알 수 없는(opaque) 응답은 크롬이 1개당 수 MB로 부풀려 계산해요 */
       if (r.ok) { const c = r.clone(); caches.open(EXT).then(x => x.put(e.request, c)); }

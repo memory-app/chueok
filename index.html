@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>은하수</title>
-<meta name="description" content="은하수: 기억 아카이빙 소셜 앱 — 나이대별로 사진을 정리하고 친구·모임과 나누는 추억 보관 앱 (테스트 버전)">
+<meta name="description" content="은하수: 기억 아카이빙 — 나이대별로 사진을 정리하고 친구·모임과 나누는 추억 보관 앱 (테스트 버전)">
 <meta name="theme-color" content="#0a1330">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
@@ -23,6 +23,17 @@
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
+<!-- 금색 장식: 액자 모서리 덩굴, 금속 그라데이션, 보석 -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="gmGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3c8"/><stop offset=".35" stop-color="#d9a957"/><stop offset=".6" stop-color="#fbe6ae"/><stop offset="1" stop-color="#9a6b26"/></linearGradient>
+    <radialGradient id="gmGem" cx="35%" cy="30%" r="70%"><stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#e8eefc"/><stop offset="1" stop-color="#9fb0d6"/></radialGradient>
+  </defs>
+  <symbol id="cn" viewBox="0 0 40 40"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+    <path d="M3 37V14C3 7.9 7.9 3 14 3h23"/><path d="M8 32V16c0-4.4 3.6-8 8-8h16"/>
+    <path d="M14 14c4-1 7 1 7 4.5S18 23 16 21s0-5 3-4.5"/><circle cx="3" cy="37" r="1.6" fill="currentColor"/><circle cx="37" cy="3" r="1.6" fill="currentColor"/>
+    <path d="M8 24c-3 0-4.5 2-4.5 4M24 8c0-3 2-4.5 4-4.5"/></g></symbol>
+</svg>
 <main id="app" aria-live="polite"><p style="padding:40px 20px;color:#b4b9cc">은하수를 여는 중…</p></main>
 <noscript><p style="padding:20px;color:#fff">이 앱은 자바스크립트가 켜져 있어야 동작해요.</p></noscript>
 <script src="js/config.js"></script>
@@ -32,6 +43,8 @@
 <script src="js/ai.js"></script>
 <script src="js/core.js"></script>
 <script src="js/views.js"></script>
+<script src="js/cloud.js"></script>
 <script src="js/actions.js"></script>
+<script src="js/social.js"></script>
 </body>
 </html>

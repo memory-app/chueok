@@ -30,7 +30,12 @@ function render() {
     case 'import': html = vImport(); break;
     case 'photo': html = vPhoto(a, b); break;
     case 'edit': html = vEdit(a); break;
-    case 'community': html = vCommunity(); if (ytKey() && !st.yt[st.ytTab]) loadYT(st.ytTab); break;
+    case 'community': html = vCommunity(); if (st.comTab === 'media' && ytKey() && !st.yt[st.ytTab]) loadYT(st.ytTab); break;
+    case 'map': html = vMap(); break;
+    case 'me': html = vMe(); break;
+    case 'profile': html = vProfile(); break;
+    case 'u': html = vUser(a); break;
+    case 'chat': html = vChat(a); break;
     case 'group': {
       const g = st.groups.get(a);
       if (g && g.unseen) { g.unseen = 0; saveGroup(g); }
@@ -42,10 +47,11 @@ function render() {
   app.innerHTML = html;
   hydrate(app);
   refreshWave();
-  afterRender(r);
+  afterRender(r, a);
   window.scrollTo(0, sameView ? (scrollMem.get(h) || window.scrollY) : (scrollMem.get(h) || 0));
 }
-function afterRender(r) {
+function afterRender(r, a) {
+  socialAfter(r, a);
   if (r === 'settings') showUsage();
   if (!S.get().birthY) previewBands();
 }
@@ -265,8 +271,8 @@ const ACT = {
     toast('꾸민 모습을 저장했어요 (원본은 그대로)'); go('#photo/' + p.id);
   },
   /* 커뮤니티 */
-  newGroup: async () => {
-    const kind = await listPick('무엇을 만들까요?', '', [{ k: 'group', label: '모임', small: '대학동창, 동호회처럼 여러 명', icon: 'users-three' }, { k: 'person', label: '개인', small: '친구 한 명', icon: 'user' }]);
+  newGroup: async el => {
+    const kind = (el && el.dataset.kind) || await listPick('무엇을 만들까요?', '', [{ k: 'group', label: '모임', small: '대학동창, 동호회처럼 여러 명', icon: 'users-three' }, { k: 'person', label: '개인', small: '친구 한 명', icon: 'user' }]);
     if (!kind) return;
     let name, members = [];
     if (kind === 'person') {
@@ -335,8 +341,15 @@ const ACT = {
     if (st.installEvt) {
       st.installEvt.prompt();
       const c = await st.installEvt.userChoice; st.installEvt = null;
-      if (c.outcome === 'accepted') toast('홈 화면에 은하수 아이콘을 만들었어요');
+      if (c.outcome === 'accepted') { markInstalled(true); toast('홈 화면에 은하수 아이콘을 만들었어요'); }
       render(); return;
+    }
+    /* 카카오톡 등 앱 안 브라우저: 안내 창 없이 바로 크롬(아이폰은 사파리)으로 넘깁니다 */
+    const j = installJump();
+    if (j && j.inApp) {
+      location.href = j.url;
+      setTimeout(() => { if (document.visibilityState === 'visible') installGuide(); }, 2500);
+      return;
     }
     installGuide();
   },
@@ -464,9 +477,7 @@ function installGuide() {
   /* 크롬·사파리로 넘어가면 ?install=1 을 보고 설치 창을 바로 띄웁니다 */
   const target = location.origin + location.pathname + '?install=1';
   /* 안드로이드: 크롬을 직접 여는 주소 / 아이폰 카카오톡: 카톡이 제공하는 '바깥 브라우저로 열기' 주소 */
-  const chromeURL = `intent://${location.host}${location.pathname}?install=1#Intent;scheme=https;package=com.android.chrome;end`;
-  const jump = android && (inApp || samsung) ? { label: '크롬에서 앱 설치하기', url: chromeURL, icon: 'google-chrome-logo' }
-    : ios && kakao ? { label: '사파리에서 앱 설치하기', url: 'kakaotalk://web/openExternal?url=' + encodeURIComponent(target), icon: 'compass' } : null;
+  const jump = installJump();
   let title = '홈 화면에 앱 아이콘 만들기', steps;
   if (inApp) {
     title = kakao ? '카카오톡 안에서는 설치할 수 없어요' : '이 앱 안에서는 설치할 수 없어요';
@@ -492,7 +503,22 @@ function installGuide() {
     catch (e) { toast(u, 6000); }
   });
 }
-window.addEventListener('appinstalled', () => { st.installEvt = null; toast('홈 화면에 은하수 아이콘을 만들었어요'); render(); });
+/* 크롬(안드로이드)으로 바로 여는 주소 / 아이폰 카카오톡의 '바깥 브라우저로 열기' 주소 */
+function installJump() {
+  const ua = navigator.userAgent;
+  const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const inApp = /KAKAOTALK|NAVER|Instagram|FBAN|FBAV|Line\//i.test(ua), android = /Android/.test(ua);
+  const target = location.origin + location.pathname + '?install=1';
+  if (android && (inApp || /SamsungBrowser/.test(ua)))
+    return { label: '크롬에서 앱 설치하기', icon: 'google-chrome-logo', inApp,
+      url: `intent://${location.host}${location.pathname}?install=1#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(target)};end` };
+  if (ios && /KAKAOTALK/i.test(ua)) return { label: '사파리에서 앱 설치하기', icon: 'compass', inApp, url: 'kakaotalk://web/openExternal?url=' + encodeURIComponent(target) };
+  return null;
+}
+/* 설치했는지 기억: 설치하면 '앱 설치' 버튼을 숨기고 제목·버튼을 다시 정렬해요 */
+const isInstalled = () => isStandalone() || localStorage.getItem('installed') === '1';
+function markInstalled(v) { if (v) localStorage.setItem('installed', '1'); else localStorage.removeItem('installed'); }
+window.addEventListener('appinstalled', () => { st.installEvt = null; markInstalled(true); toast('홈 화면에 은하수 아이콘을 만들었어요'); render(); });
 /* 카카오톡에서 '크롬에서 앱 설치하기'로 넘어온 경우(?install=1): 설치 창을 띄울 준비가 되면 바로 물어봅니다.
    (설치 창은 손가락으로 누른 뒤에만 열 수 있어 '설치' 버튼 하나를 보여 줍니다) */
 async function installFromLink() {
@@ -723,6 +749,14 @@ async function openViewer(id) {
 
 /* ── 공개·공유 (시험: 기록과 알림 표시만) ── */
 async function sharePhotos(ids, type, folderName) {
+  /* 테스트 서버가 있으면 '내 보관소에 공개'(친구들이 실제로 봄)를 먼저 고를 수 있어요 */
+  if (type === 'public' && Cloud.configured()) {
+    const k = await listPick('어디에 공개할까요?', '', [
+      { k: 'cloud', label: '내 보관소에 공개', small: Cloud.state.user ? '등록한 친구들이 내 보관소에서 봐요 (테스트 서버)' : '테스트 서버 로그인이 필요해요', icon: 'planet' },
+      { k: 'groups', label: '가족실·모임에 알리기', small: '시험 기능 · 실제 전달 없음', icon: 'users-three' }]);
+    if (!k) return;
+    if (k === 'cloud') return publishToArchive(ids);
+  }
   const gids = await targetPicker(type); if (!gids) return;
   const sh = { id: uid(), type, photoIds: ids, groupIds: gids, at: Date.now(), incoming: false, folderName: folderName || '' };
   st.shares.unshift(sh); await DB.put('shares', sh);
@@ -846,7 +880,10 @@ function ytGuide() {
 }
 
 /* ── 시작 ── */
-window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); st.installEvt = e; });
+/* 설치 창을 띄울 수 있다 = 아직 설치 안 됨(지웠을 수도) → 버튼 다시 보이기 */
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); st.installEvt = e; if (localStorage.getItem('installed')) { markInstalled(false); render(); } });
+/* 크롬(안드로이드)은 이미 설치된 앱인지 알려 줘요 */
+if (navigator.getInstalledRelatedApps) navigator.getInstalledRelatedApps().then(l => { if (l.length && !isInstalled()) { markInstalled(true); render(); } }).catch(() => {});
 (async () => {
   applyTheme();
   try { Sky.paint(); } catch (e) { /* 배경을 못 그려도 앱은 그대로 */ }

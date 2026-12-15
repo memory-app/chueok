@@ -1,7 +1,7 @@
 /* 화면들: 각 함수가 HTML 문자열을 돌려주고, render()가 #app에 넣습니다 */
 
 /* 앱 이름 (홈·All 상단): 좁은 화면에선 부제가 통째로 다음 줄로 내려가요 */
-const BRAND = '<span class="brand" aria-label="은하수: 기억 아카이빙 소셜 앱"><b>은하수</b><span>:</span><span class="tagline">기억 아카이빙 소셜 앱</span></span>';
+const BRAND = '<span class="brand" aria-label="은하수: 기억 아카이빙"><b>은하수</b><span>:</span><span class="tagline">기억 아카이빙</span></span>';
 const header = (title, opt = {}) => `<header class="hd">
   ${opt.back ? `<button class="ib" type="button" data-act="back" data-to="${opt.back}" aria-label="뒤로">${icon('caret-left')}</button>` : ''}
   <h1 class="gt">${title}${opt.sub ? `<span class="sub">${opt.sub}</span>` : ''}</h1>${opt.right || ''}</header>`;
@@ -15,11 +15,68 @@ const searchBox = (v = '') => `<form class="search" data-form="search" role="sea
   <input type="search" name="q" value="${esc(v)}" placeholder="글자나 음성으로 찾기" aria-label="검색" enterkeyhint="search">
   <button class="mic" type="button" data-act="voice" aria-label="음성으로 찾기">${icon('microphone')}</button></form>`;
 
-const dock = mode => `<div class="dock">
-  <button class="btn gold" type="button" data-act="go" data-to="#import">${icoPlain('images', '', 'ph-duotone')}가져오기</button>
-  ${mode === 'community' ? `<button class="btn" type="button" data-act="go" data-to="#home">${icon('house')}내 갤러리</button>`
-    : `<button class="btn" type="button" data-act="go" data-to="#community">${icon('users-three')}커뮤니티${unseenTotal() ? ` <span class="tag real">${unseenTotal()}</span>` : ''}</button>`}</div>`;
+/* 아래 메뉴 5칸: 홈 · 아카이빙 맵 · (가운데) 가져오기 · 커뮤니티 · 내 보관소 */
+const TABS = [['home', 'house', '홈', '#home'], ['map', 'map-trifold', '아카이빙 맵', '#map'], ['import', 'plus', '가져오기', '#import'],
+  ['community', 'users-three', '커뮤니티', '#community'], ['me', 'user-circle', '내 보관소', '#me']];
+const tabOf = r => ({ home: 'home', band: 'home', f: 'home', all: 'home', allf: 'home', search: 'home', photo: 'home', map: 'map', community: 'community', group: 'community', u: 'community', chat: 'community', me: 'me', profile: 'me' })[r] || 'home';
+const dock = () => {
+  const cur = tabOf((location.hash || '#home').slice(1).split('/')[0]), badge = unseenTotal() + (st.cloud ? st.cloud.unread || 0 : 0);
+  return `<nav class="tabbar" aria-label="메뉴">${TABS.map(([k, ic, label, to]) => k === 'import'
+    ? `<button class="tb plus" type="button" data-act="go" data-to="${to}"><span class="pl">${icoPlain('plus', '', 'ph-bold')}</span>${label}</button>`
+    : `<button class="tb${cur === k ? ' on' : ''}" type="button" data-act="go" data-to="${to}"${cur === k ? ' aria-current="page"' : ''}>${cur === k ? icoPlain(ic, '', 'ph-fill') : icon(ic)}${label}${k === 'community' && badge ? `<span class="nb">${badge}</span>` : ''}</button>`).join('')}</nav>`;
+};
 const unseenTotal = () => [...st.groups.values()].reduce((a, g) => a + (g.unseen || 0), 0);
+
+/* 내 프로필 (이 휴대폰에 저장, 테스트 서버에 로그인하면 함께 올라가요) */
+const myProfile = () => Object.assign({ name: '', status: '', avatar: '', visible: true }, S.get().profile || {});
+const avatarIn = (pf, fallback = '나') => pf && pf.avatar ? `<img src="${esc(pf.avatar)}" alt="">` : `<b>${esc(((pf && pf.name) || fallback).slice(0, 1))}</b>`;
+
+/* 홈 머리: 내 프로필 원 · 앱 이름 · (설치 전에만) 앱 설치 · 설정
+   설치하면 '앱 설치'가 사라지고 제목이 그 자리까지 한 줄로 넓어져요 */
+function homeHeader() {
+  const inst = isInstalled() ? '' : `<button class="chip goldf inst" type="button" data-act="install">${icoPlain('download-simple', 's')}앱 설치</button>`;
+  return `<header class="hd home${inst ? ' has-inst' : ''}"><button class="hav" type="button" data-act="go" data-to="#me" aria-label="내 보관소">${avatarIn(myProfile())}</button>
+    <h1 class="gt">${BRAND}</h1>${inst}<button class="ib" type="button" data-act="go" data-to="#settings" aria-label="설정">${icon('gear-six')}</button></header>`;
+}
+
+/* 카테고리 줄 (사진 분류 결과로 자동) */
+const CAT_ICON = { 여행: 'airplane-tilt', 음식: 'fork-knife', 반려동물: 'paw-print', 모임: 'confetti', 등산: 'mountains', 야경: 'moon-stars', 일상: 'coffee', 기타: 'dots-three-circle' };
+function catRow(list, cur) {
+  const m = new Map(); list.forEach(p => { if (p.category) m.set(p.category, (m.get(p.category) || 0) + 1); });
+  const cats = [...m.entries()].sort((a, b) => b[1] - a[1]);
+  if (!cats.length) return '';
+  return `<div class="cats">${[['', list.length], ...cats].map(([c, n]) => `<button class="cat${cur === c ? ' on' : ''}" type="button" data-act="homeCat" data-c="${esc(c)}">
+    <span class="ic">${icon(c ? CAT_ICON[c] || 'tag' : 'squares-four')}</span>${c || '전체'}<small>${n}</small></button>`).join('')}</div>`;
+}
+
+/* 오늘의 추억: 몇 해 전 오늘(없으면 이맘때, 그것도 없으면 지난 사진 몇 장) */
+function todayMemories() {
+  const t = today(), y = t.getFullYear(), ps = [...st.photos.values()].filter(p => p.takenAt);
+  const past = p => new Date(p.takenAt).getFullYear() < y;
+  let list = ps.filter(p => { const d = new Date(p.takenAt); return past(p) && d.getMonth() === t.getMonth() && d.getDate() === t.getDate(); }), kind = 'day';
+  if (!list.length) { list = ps.filter(p => { const d = new Date(p.takenAt); d.setFullYear(y); return past(p) && Math.abs(d - t) < 10 * 864e5; }); kind = 'near'; }
+  if (!list.length && ps.length) {   /* 날마다 다른 사진이 나오도록 날짜로 고르기 */
+    const sorted = ps.sort(byDateDesc), k = (y * 400 + t.getMonth() * 31 + t.getDate()) % sorted.length;
+    list = [...sorted.slice(k), ...sorted.slice(0, k)].slice(0, 4); kind = 'any';
+  }
+  return { list: list.sort(byDateDesc).slice(0, 5), kind };
+}
+const FRAME_CN = '<svg class="cn tl"><use href="#cn"/></svg><svg class="cn tr"><use href="#cn"/></svg><svg class="cn bl"><use href="#cn"/></svg><svg class="cn br"><use href="#cn"/></svg>';
+function todayCard() {
+  const { list, kind } = todayMemories(); if (!list.length) return '';
+  const y = today().getFullYear();
+  const cap = p => { const n = y - new Date(p.takenAt).getFullYear(); return kind === 'day' ? `${n}년 전 오늘` : kind === 'near' ? `${n}년 전 이맘때` : fmtDate(p.takenAt); };
+  return `<div class="frame today">${FRAME_CN}
+    <div class="lbl">${icoPlain('sparkle', 's', 'ph-fill')}${kind === 'any' ? '다시 보는 추억' : '오늘의 추억'}${icoPlain('sparkle', 's', 'ph-fill')}</div>
+    <div class="slides" data-slides>${list.map(p => `<button class="slide" type="button" data-act="go" data-to="#photo/${p.id}">
+      <img data-full="${p.id}" alt=""${imgStyle(p)}><span class="ov"><b>${cap(p)}${p.region ? ' · ' + esc(p.region) : ''}</b>${esc(p.title || '')}${p.title ? ' · ' : ''}${bandKo(p.band)}</span></button>`).join('')}</div>
+    ${list.length > 1 ? `<div class="dots">${list.map((_, i) => `<i${i ? '' : ' class="on"'}></i>`).join('')}</div>` : ''}</div>`;
+}
+function statLine() {
+  const n = st.photos.size; if (!n) return '';
+  const last = Math.max(...[...st.photos.values()].map(p => p.createdAt || 0));
+  return `<p class="stat">보관한 기억 <b>${n}장</b> · 폴더 <b>${[...st.folders.values()].filter(f => !f.parentId).length}개</b>${last ? ` · 마지막 보관 ${fmtAgo(last)}` : ''}</p>`;
+}
 
 const emptyCard = (title, desc, btn) => `<div class="empty-card"><div class="orb">${icon('sparkle')}</div><h3>${title}</h3><p>${desc}</p>${btn || ''}</div>`;
 
@@ -50,11 +107,14 @@ function vHome(b) {
     ${tops.map(f => `<button class="fold" type="button" data-act="go" data-to="#f/${f.id}" data-lp="folder:${f.id}">${ph(folderCover(f))}<p>${esc(f.name)}</p><small>${photosIn(f.id).length}장</small></button>`).join('')}
     <button class="fold add" type="button" data-act="newFolder" data-band="${b}">${icon('plus')}새 폴더</button></div>`
     : emptyCard(`아직 ${bandKo(b)}의 사진이 없어요`, `${bandRange(b)}에 찍은 사진을 가져오면 날짜를 보고 여기로 모아요.`, `<button class="btn gold" type="button" data-act="go" data-to="#import" style="margin:0 auto">${icoPlain('images', '', 'ph-duotone')}사진 가져오기</button>`);
-  const inst = isStandalone() ? '' : `<button class="chip goldf inst" type="button" data-act="install">${icoPlain('download-simple', 's')}앱 설치</button>`;
-  return `<section class="view">${header(BRAND, { right: `<span style="display:flex;gap:8px;align-items:center">${inst}<button class="ib" type="button" data-act="go" data-to="#settings" aria-label="설정">${icon('gear-six')}</button></span>` })}
-  ${agesBar(b)}${searchBox()}
-  <div class="row"><h2>${bandKo(b)}의 기록 <small>${all.length}장</small></h2><button class="chip goldf" type="button" data-act="newFolder" data-band="${b}">${icoPlain('plus', 's')}폴더 추가</button></div>
-  ${tiles}</section>${dock()}`;
+  const cat = st.homeCat && all.some(p => p.category === st.homeCat) ? st.homeCat : '';
+  const inCat = cat ? all.filter(p => p.category === cat) : [];
+  return `<section class="view">${homeHeader()}
+  ${searchBox()}${agesBar(b)}${catRow(all, cat)}
+  ${todayCard()}${statLine()}
+  ${cat ? `<div class="row"><h2>${bandKo(b)} · ${esc(cat)} <small>${inCat.length}장</small></h2><button class="chip" type="button" data-act="homeCat" data-c="">전체 보기</button></div>${photoGrid(inCat, false)}`
+    : `<div class="row"><h2>${bandKo(b)}의 기록 <small>${all.length}장</small></h2><button class="chip goldf" type="button" data-act="newFolder" data-band="${b}">${icoPlain('plus', 's')}폴더 추가</button></div>
+  ${tiles}`}</section>${dock()}`;
 }
 
 /* ── 나이대 All 폴더 / 모든 사진 ── */
@@ -134,8 +194,8 @@ function mergedNames() {
 }
 function vAll() {
   const all = photosOfBand('all'), names = mergedNames();
-  return `<section class="view">${header(BRAND, { right: `<button class="ib" type="button" data-act="go" data-to="#settings" aria-label="설정">${icon('gear-six')}</button>` })}
-  ${agesBar('all')}${searchBox()}
+  return `<section class="view">${homeHeader()}
+  ${searchBox()}${agesBar('all')}
   <div class="row"><h2>모든 나이대 <small>${all.length}장</small></h2></div>
   ${all.length ? `<div class="folders"><button class="fold" type="button" data-act="go" data-to="#band/all">${ph(all[0]?.id)}<p>모든 사진</p><small>${all.length}장 · 날짜순</small></button>
     ${names.map(n => `<button class="fold" type="button" data-act="go" data-to="#allf/${encodeURIComponent(n.name)}">${ph(n.cover)}<p>${esc(n.name)}</p><small>${n.n}장 · ${n.ids.length}개 나이대</small></button>`).join('')}</div>
@@ -224,6 +284,7 @@ function vPhoto(id, ctx) {
         <button class="chip" type="button" data-act="reband" data-id="${p.id}">${icon('arrows-left-right', 's')}나이대 바꾸기</button>
         ${p.keepOrig ? `<button class="chip" type="button" data-act="origDrop" data-id="${p.id}">${icon('file-image', 's')}원본 보관 중 · 빼기</button>`
           : `<label class="chip" style="cursor:pointer">${icon('file-plus', 's')}원본 넣기<input type="file" accept="image/*" hidden data-orig="${p.id}"></label>`}</div>
+      ${p.pubCloud ? `<p class="note" style="margin:0 0 10px;display:flex;align-items:center;gap:8px">${icon('planet', 's')} 내 보관소에 공개 중 <button class="chip" type="button" data-act="unpub" data-id="${p.id}" style="margin-left:auto">공개 취소</button></p>` : ''}
       ${si.pub.length || si.shr.length ? `<p class="note" style="margin:0 0 10px">${si.pub.length ? `${icon('eye', 's')} 공개: ${esc(si.pub.join(', '))} ` : ''}${si.shr.length ? `${icon('users-three', 's')} 공유: ${esc(si.shr.join(', '))}` : ''}</p>` : ''}
       <div class="acts" style="margin-bottom:12px">
         <button class="act" type="button" data-act="go" data-to="#edit/${p.id}">${icon('magic-wand')}꾸미기<em>필터·음악</em></button>
@@ -254,18 +315,27 @@ function vEdit(id) {
   </section>`;
 }
 
-/* ── 커뮤니티 ── */
+/* ── 커뮤니티: 친구 · 가족실(모임) · 대화 · 영상 ── */
 function vCommunity() {
-  const gs = [...st.groups.values()].sort((a, b) => (b.unseen || 0) - (a.unseen || 0) || a.createdAt - b.createdAt);
+  const tab = st.comTab || 'friends';
+  const T = [['friends', '친구'], ['groups', '가족실'], ['chats', '대화'], ['media', '영상']];
+  const unread = st.cloud ? st.cloud.unread || 0 : 0;
+  const body = tab === 'groups' ? comGroups() : tab === 'chats' ? comChats() : tab === 'media' ? vMedia() : comFriends();
+  return `<section class="view">${header('커뮤니티', { right: `<button class="ib" type="button" data-act="findFriend" aria-label="친구 찾기">${icon('user-plus')}</button><button class="ib" type="button" data-act="go" data-to="#settings" aria-label="설정">${icon('gear-six')}</button>` })}
+    <div class="seg" role="tablist">${T.map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" type="button" role="tab" aria-selected="${tab === k}" data-act="comTab" data-t="${k}">${l}${k === 'chats' && unread ? `<span class="nb">${unread}</span>` : ''}${k === 'groups' && unseenTotal() ? `<span class="nb">${unseenTotal()}</span>` : ''}</button>`).join('')}</div>
+    ${body}</section>${dock()}`;
+}
+const grpBtn = g => `<button class="grp" type="button" data-act="go" data-to="#group/${g.id}" data-lp="group:${g.id}">
+  <span class="av">${esc((g.name || '?').slice(0, 1))}</span><span><b>${esc(g.name)}</b><small>${g.kind === 'person' ? '연락처 친구' + (g.members[0] && g.members[0].tel ? ' · ' + esc(g.members[0].tel) : '') : '모임 · ' + g.members.length + '명'}</small></span>
+  ${g.unseen ? `<span class="bdg ${g.channel === 'sms' ? 'sms' : 'kakao'}">${icoPlain(g.channel === 'sms' ? 'chat-text' : 'chat-circle-dots', '', 'ph-fill')}${g.unseen}</span>` : ''}</button>`;
+function comGroups() {
+  const gs = [...st.groups.values()].filter(g => g.kind !== 'person').sort((a, b) => (b.unseen || 0) - (a.unseen || 0) || a.createdAt - b.createdAt);
   const q = (st.gq || '').trim();
   const shown = q ? gs.filter(g => g.name.includes(q) || g.members.some(m => (m.name || '').includes(q))) : gs;
-  return `<section class="view">${header('커뮤니티', { right: `<button class="chip goldf" type="button" data-act="newGroup">${icoPlain('plus', 's')}모임 추가</button>` })}
-    <form class="search" data-form="gsearch" role="search">${icon('magnifying-glass')}<input type="search" name="q" value="${esc(q)}" placeholder="모임·친구 찾기" aria-label="모임 찾기"></form>
-    ${gs.length ? `<div class="groups">${shown.map(g => `<button class="grp" type="button" data-act="go" data-to="#group/${g.id}" data-lp="group:${g.id}">
-      <span class="av">${esc((g.name || '?').slice(0, 1))}</span><span><b>${esc(g.name)}</b><small>${g.kind === 'person' ? '개인' : '모임 · ' + g.members.length + '명'}</small></span>
-      ${g.unseen ? `<span class="bdg ${g.channel === 'sms' ? 'sms' : 'kakao'}">${icoPlain(g.channel === 'sms' ? 'chat-text' : 'chat-circle-dots', '', 'ph-fill')}${g.unseen}</span>` : ''}</button>`).join('')}</div>`
-      : emptyCard('모임이나 친구를 추가해 보세요', '대학동창, 동호회, 친구처럼 폴더를 만들고 주소록에서 사람을 넣을 수 있어요.<br>공개·공유는 시험 기능이라 실제로 전달되지는 않아요.', `<button class="btn gold" type="button" data-act="newGroup" style="margin:0 auto">${icoPlain('plus', '', 'ph-bold')}모임 추가</button>`)}
-    ${vMedia()}</section>${dock('community')}`;
+  return `<div class="row"><h2>가족실·모임 <small>${gs.length}개</small></h2><button class="chip goldf" type="button" data-act="newGroup" data-kind="group">${icoPlain('plus', 's')}모임 추가</button></div>
+    ${gs.length > 4 ? `<form class="search" data-form="gsearch" role="search">${icon('magnifying-glass')}<input type="search" name="q" value="${esc(q)}" placeholder="모임·구성원 찾기" aria-label="모임 찾기"></form>` : ''}
+    ${gs.length ? `<div class="groups">${shown.map(grpBtn).join('')}</div>`
+      : emptyCard('가족실이나 모임을 만들어 보세요', '우리 가족, 대학동창, 동호회처럼 만들고 주소록에서 사람을 넣을 수 있어요.<br>모임 공개·공유는 아직 시험 기능이라 실제로 전달되지는 않아요.', `<button class="btn gold" type="button" data-act="newGroup" data-kind="group" style="margin:0 auto">${icoPlain('plus', '', 'ph-bold')}모임 추가</button>`)}`;
 }
 /* 유튜브 바로 가기: 키 없이, 내 유튜브 계정(앱)으로 열려서 시청 기록·구독까지 그대로 보여요 */
 const YT_LINKS = [['fire', '인기', 'https://www.youtube.com/feed/trending'], ['house', '추천', 'https://www.youtube.com/'], ['play-circle', '쇼츠', 'https://www.youtube.com/shorts'],
@@ -335,9 +405,15 @@ function vSettings() {
       <form class="sr" data-form="yt"><div class="field"><input name="k" value="${esc(s.ytKey)}" placeholder="내 키 (선택)" autocomplete="off" spellcheck="false" aria-label="YouTube 키"></div>
         <button class="chip" type="submit">저장</button></form>
       <div class="sr"><span class="f"><small>여기 넣은 키는 이 휴대폰에만 저장돼요.</small></span><button class="chip" type="button" data-act="ytGuide">발급 방법</button></div></div>
+    <div class="set"><h3>테스트 서버 <small style="font-weight:400;color:var(--mute)">친구·대화·공개</small></h3>
+      ${!Cloud.configured() ? '<p class="note" style="margin:0 14px 12px">아직 연결되지 않았어요. 배포하는 사람이 js/config.js 에 Firebase 설정을 넣으면 켜져요 (서버_설정_안내.md).</p>'
+        : !Cloud.state.ready ? '<p class="note" style="margin:0 14px 12px">연결하는 중…</p>'
+        : Cloud.state.user ? `<div class="sr"><span class="f">${Cloud.state.user.anon ? '테스트 계정' : esc(Cloud.state.user.email || '구글 계정')}<small>친구 코드 ${esc((Cloud.state.me && Cloud.state.me.code) || '')} · ${esc((Cloud.state.me && Cloud.state.me.name) || '')}</small></span><button class="chip" type="button" data-act="cloudOut">로그아웃</button></div>`
+        : `<div class="sr"><span class="f">로그인 안 됨<small>로그인하면 친구 등록·대화를 써 볼 수 있어요</small></span><button class="chip goldf" type="button" data-act="cloudGoogle">구글</button><button class="chip" type="button" data-act="cloudGuest">테스트 계정</button></div>`}
+      ${Cloud.state.error ? `<p class="note" style="margin:0 14px 12px;color:var(--warn)">${esc(Cloud.state.error)}</p>` : ''}</div>
     <div class="set"><h3>앱 설치</h3>
-      <div class="sr"><span class="f">홈 화면에 앱 아이콘 만들기<small>${isStandalone() ? '이미 앱으로 열려 있어요' : '누르면 설치하거나, 휴대폰에 맞는 방법을 알려 줘요'}</small></span>
-        ${isStandalone() ? '' : '<button class="chip goldf" type="button" data-act="install">설치</button>'}</div></div>
+      <div class="sr"><span class="f">홈 화면에 앱 아이콘 만들기<small>${isStandalone() ? '이미 앱으로 열려 있어요' : isInstalled() ? '설치했어요. 홈 화면의 은하수 아이콘으로 열어 주세요' : '누르면 설치하거나, 휴대폰에 맞는 방법을 알려 줘요'}</small></span>
+        ${isStandalone() ? '' : `<button class="chip${isInstalled() ? '' : ' goldf'}" type="button" data-act="install">${isInstalled() ? '다시 설치' : '설치'}</button>`}</div></div>
     <div class="set"><h3>저장 공간</h3>
       <div class="sr"><span class="f">앱에 보관한 사진<small data-usage>${st.photos.size}장 · 계산 중…</small></span>
         <button class="chip" type="button" data-act="wipe" style="color:var(--warn)">전체 지우기</button></div>

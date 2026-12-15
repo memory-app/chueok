@@ -82,15 +82,22 @@ function photoCats(p) {
   (p.folderIds || []).forEach(fid => { let f = st.folders.get(fid), guard = 0; while (f && f.parentId && guard++ < 4) f = st.folders.get(f.parentId); if (f) out.add(f.name); });
   return out;
 }
+/* 지운 카테고리: 지운 뒤에 같은 이름 폴더를 새로 만들면 다시 보여요 */
+function catHidden(c, band) {
+  const t = (S.get().hiddenCats || {})[c]; if (!t) return false;
+  return !(band != null && topFolders(band).some(f => f.name === c && f.createdAt > t));
+}
 /* 폴더를 만들면 (아직 비어 있어도) 그 이름으로 카테고리 버튼이 생겨요 */
 function catRow(list, cur, band) {
   const m = new Map(); list.forEach(p => photoCats(p).forEach(c => m.set(c, (m.get(c) || 0) + 1)));
   if (band != null && band !== 'all') topFolders(band).forEach(f => { if (!m.has(f.name)) m.set(f.name, 0); });
+  [...m.keys()].forEach(c => { if (c !== cur && catHidden(c, band)) m.delete(c); });
   const order = c => { const i = CATS.findIndex(x => x[0] === c); return i < 0 ? 99 : i; };
   const cats = [...m.entries()].sort((a, b) => b[1] - a[1] || order(a[0]) - order(b[0]));
   if (!cats.length) return '';
   return `<div class="cats">${[['', list.length], ...cats].map(([c, n]) => `<button class="cat${cur === c ? ' on' : ''}" type="button" data-act="homeCat" data-c="${esc(c)}">
-    <span class="ic">${icon(c ? catIcon(c) : 'squares-four')}</span>${esc(c || '전체')}<small>${n}</small></button>`).join('')}</div>`;
+    <span class="ic">${icon(c ? catIcon(c) : 'squares-four')}</span>${esc(c || '전체')}<small>${n}</small></button>`).join('')}
+    ${band != null && band !== 'all' ? `<button class="cat edit" type="button" data-act="catEdit" data-band="${band}"><span class="ic">${icon('pencil-simple')}</span>편집<small>지우기</small></button>` : ''}</div>`;
 }
 
 /* 오늘의 추억: 몇 해 전 오늘(없으면 이맘때, 그것도 없으면 지난 사진 몇 장) */
@@ -346,7 +353,8 @@ function vPhoto(id, ctx) {
       <div class="lbl">내용</div>
       <div class="field ta"><textarea data-field="content" placeholder="이날의 이야기" maxlength="1000" aria-label="내용">${esc(p.content)}</textarea></div>
       <div class="kv"><span>${icon('calendar-blank', 's')}${fmtDate(p.takenAt)}${p.dateSource === 'file' ? ' <span class="tag warn">촬영 날짜 없음</span>' : ''}</span>
-        <button class="chip" type="button" data-act="placePhoto" data-id="${p.id}">${icon('map-pin', 's')}${p.region ? esc(p.region) + (p.geoManual ? ' (직접 정함)' : '') : (p.lat != null ? '위치 있음' : '위치 없음 · 장소 정하기')}</button>
+        <button class="chip" type="button" data-act="placePhoto" data-id="${p.id}">${icon('map-pin', 's')}${p.lat != null ? esc(p.placeName || p.region || '찍은 곳') + ' · 바꾸기' : '위치 없음 · 장소 정하기'}</button>
+        ${p.lat != null ? `<button class="chip goldf" type="button" data-act="mapPhoto" data-id="${p.id}">${icon('map-trifold', 's')}지도에서 보기</button>` : ''}
         <span>${icon('hourglass-medium', 's')}${bandKo(p.band)} (${ageAt(p.takenAt || Date.now())}살 무렵)</span></div>
       <div class="sub" style="margin-bottom:10px">${p.folderIds.map(fid => st.folders.get(fid) ? `<button class="chip" type="button" data-act="go" data-to="#f/${fid}">${icon('folder', 's')}${folderPathText(fid)}</button>` : '').join('') || '<span class="tag soon">폴더 없음 · 미분류</span>'}
         <button class="chip" type="button" data-act="reband" data-id="${p.id}">${icon('arrows-left-right', 's')}나이대 바꾸기</button>

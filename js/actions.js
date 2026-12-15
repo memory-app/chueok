@@ -32,6 +32,7 @@ function render() {
       const vb = visibleBands();
       let band = a !== undefined && a !== '' ? +a : (vb.includes(curBand()) ? curBand() : vb[vb.length - 1]);
       if (band === undefined || isNaN(band)) band = curBand();
+      st.homeCat = b ? decodeURIComponent(b) : '';
       html = vMe(band); break;
     }
     case 'pub': html = vPub(); break;
@@ -77,7 +78,7 @@ async function showUsage() {
   const b = app.querySelector('[data-usage-app]');
   if (b) b.textContent = `약 ${mb(cache)} · 화면 파일, 글꼴, 사진 분류 AI(처음 한 번 받아 둠)`;
 }
-window.addEventListener('hashchange', () => { st.cameFromApp = true; render(); });
+window.addEventListener('hashchange', e => { st.cameFromApp = true; st.prevHash = (e.oldURL.split('#')[1] || 'home'); render(); });
 
 /* ── 꾹 누르기 ── */
 let lpTimer = null, lpStart = null, lpFired = false;
@@ -302,8 +303,15 @@ const ACT = {
     if (!kind) return;
     let name, members = [];
     if (kind === 'person') {
-      let how = await listPick('친구를 어떻게 넣을까요?', '', [{ k: 'book', label: '주소록에서 고르기', small: canPickContacts() ? '이름·번호를 그대로 가져와요' : `${browserName()}은(는) 주소록 창이 없어 연락처 파일로 불러와요`, icon: 'address-book' }, { k: 'type', label: '직접 입력', small: '이름과 전화번호를 적어요', icon: 'pencil-simple' }]);
+      const andr = /Android/.test(navigator.userAgent), noPick = !canPickContacts();
+      let how = await listPick('친구를 어떻게 넣을까요?', noPick ? `${browserName()}은(는) 휴대폰 주소록 창을 열 수 없어요. 주소록에서 바로 고르려면 크롬으로 여세요.` : '', [
+        ...(andr && noPick ? [{ k: 'chrome', label: '크롬으로 열어 주소록에서 고르기', small: '크롬은 삼성 주소록도 바로 열어요', icon: 'google-chrome-logo' }] : []),
+        { k: 'book', label: noPick ? '연락처 파일로 불러오기' : '주소록에서 고르기', small: noPick ? '연락처 앱에서 .vcf 파일로 저장한 뒤 골라요' : '이름·번호를 그대로 가져와요', icon: 'address-book' },
+        ...(andr ? [{ k: 'share', label: '연락처 앱에서 공유로 보내기', small: '연락처 앱 › 사람 › 공유 › 은하수', icon: 'share-network' }] : []),
+        { k: 'type', label: '직접 입력', small: '이름과 전화번호를 적어요', icon: 'pencil-simple' }]);
       if (!how) return;
+      if (how === 'chrome') return openInChrome();
+      if (how === 'share') return shareGuide();
       if (how === 'book') {
         /* 주소록에서 돌아온 결과는 토스트가 아니라 창으로 꼭 알려 줘요 (그냥 빠져나온 것처럼 보이지 않게) */
         let list, err = '';
@@ -311,7 +319,8 @@ const ACT = {
         if (!list || !list.length) {
           const k = await listPick(err ? '주소록을 열지 못했어요' : '주소록에서 받은 연락처가 없어요',
             `${err ? '오류: ' + err + ' · ' : ''}${browserName()} · ${canPickContacts() ? '주소록 창 지원' : '주소록 창 미지원'}. 직접 입력하면 바로 넣을 수 있어요.`,
-            [{ k: 'type', label: '직접 입력하기', small: '이름과 전화번호', icon: 'pencil-simple' }, { k: 'retry', label: '주소록 다시 열기', icon: 'address-book' }]);
+            [{ k: 'type', label: '직접 입력하기', small: '이름과 전화번호', icon: 'pencil-simple' }, ...(/Android/.test(navigator.userAgent) && !canPickContacts() ? [{ k: 'chrome', label: '크롬으로 열기', small: '크롬은 주소록에서 바로 골라요', icon: 'google-chrome-logo' }] : []), { k: 'retry', label: '다시 하기', icon: 'address-book' }]);
+          if (k === 'chrome') return openInChrome();
           if (k === 'retry') return ACT.newGroup({ dataset: { kind: 'person' } });
           if (k !== 'type') return;
           how = 'type';
@@ -592,6 +601,58 @@ async function installFromLink() {
    안드로이드 크롬: 휴대폰 주소록 창을 바로 엽니다.
    아이폰·삼성 인터넷·PC: 웹앱에 주소록 창이 없어, 연락처 앱에서 내보낸 연락처 파일(.vcf)을 읽습니다. */
 const canPickContacts = () => 'contacts' in navigator && 'ContactsManager' in window;
+/* 크롬으로 이 앱 열기 (삼성 인터넷·카톡 안 브라우저는 주소록 창이 없어요) */
+function openInChrome() {
+  const url = location.origin + location.pathname;
+  location.href = `intent://${location.host}${location.pathname}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(url)};end`;
+}
+/* 연락처 앱 → 공유 → 은하수 (홈 화면에 설치한 앱이면 공유 목록에 은하수가 나와요) */
+function shareGuide() {
+  const inst = matchMedia('(display-mode: standalone)').matches;
+  const s = sheet(`<h2>연락처 앱에서 공유로 보내기</h2>
+    <ol class="guide"><li>휴대폰 <b>연락처</b> 앱에서 친구를 눌러요 (여러 명은 길게 눌러 고르기)</li><li>아래 <b>공유</b> → <b>은하수</b>를 골라요 (‘파일(VCF)’로 고르라고 하면 그걸로)</li><li>은하수가 열리면서 연락처 친구에 바로 들어가요</li></ol>
+    <p class="note" style="margin:0 0 10px">${inst ? '공유 목록에 은하수가 없으면, 앱을 지웠다가 다시 설치하거나 하루쯤 뒤에 다시 보세요 (휴대폰이 새 기능을 늦게 알아요).' : '공유 목록에 은하수가 나오려면 먼저 이 앱을 <b>홈 화면에 설치</b>해야 해요 (위의 ‘앱 설치’ 버튼).'}</p>
+    <button class="btn full" type="button" data-x>알겠어요</button>`);
+  s.el.querySelector('[data-x]').addEventListener('click', () => s.close(null));
+}
+/* 연락처를 글로 보낸 경우: "홍길동\n010-1234-5678" */
+function parseContactText(t) {
+  const out = []; if (!t) return out;
+  const lines = t.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(/(\+?\d[\d\- ().]{7,}\d)/); if (!m) continue;
+    const name = lines[i].replace(m[1], '').replace(/[:：\-–]\s*$/, '').replace(/(휴대폰|휴대전화|전화|mobile|tel)\s*[:：]?/ig, '').trim() || (i > 0 && !/\d{4}/.test(lines[i - 1]) ? lines[i - 1] : '');
+    out.push({ name: name || m[1], tel: m[1].replace(/[^\d+]/g, '') });
+  }
+  return out;
+}
+/* 공유로 받은 연락처 → 연락처 친구로 */
+async function addPersons(list) {
+  let first = null, n = 0, dupN = 0;
+  for (const c of list) {
+    const dup = [...st.groups.values()].find(g => g.kind === 'person' && g.members[0] && g.members[0].tel && c.tel && g.members[0].tel.replace(/\D/g, '') === c.tel.replace(/\D/g, ''));
+    if (dup) { dupN++; first = first || dup; continue; }
+    const g = { id: uid(), name: c.name, kind: 'person', channel: 'kakao', members: [{ id: uid(), name: c.name, tel: c.tel }], unseen: 0, createdAt: Date.now() };
+    await saveGroup(g); n++; first = first || g;
+  }
+  return { first, n, dupN };
+}
+setTimeout(async () => {
+  if (new URLSearchParams(location.search).get('shared') !== 'contacts') return;
+  history.replaceState(null, '', location.pathname + '#community');
+  let txt = '';
+  try { const c = await caches.open('chueok-share'); const r = await c.match('shared-contacts'); if (r) txt = await r.text(); await c.delete('shared-contacts'); } catch (e) {}
+  let list = parseVCF(txt); if (!list.length) list = parseContactText(txt);
+  if (!list.length) return listPick('공유로 받은 연락처를 읽지 못했어요', `받은 내용: ${txt.slice(0, 60).replace(/\s+/g, ' ') || '(비어 있음)'}`, [{ k: 'type', label: '직접 입력하기', icon: 'pencil-simple' }])
+    .then(k => { if (k) ACT.newGroup({ dataset: { kind: 'person' } }); });
+  if (list.length > 1) {
+    const k = await listPick(`연락처 ${list.length}명을 받았어요`, '', [{ k: 'all', label: `모두 넣기 (${list.length}명)`, icon: 'users-three' }, ...list.slice(0, 50).map((x, i) => ({ k: String(i), label: x.name, small: x.tel, icon: 'user' }))]);
+    if (!k) return; if (k !== 'all') list = [list[+k]];
+  }
+  const r = await addPersons(list);
+  if (r.first) go('#group/' + r.first.id);
+  toast(r.n ? `${r.n === 1 ? list[0].name + ' 님을' : r.n + '명을'} 연락처 친구에 넣었어요${r.dupN ? ` (이미 있는 ${r.dupN}명 제외)` : ''}` : '이미 연락처 친구에 있어요', 4000);
+}, 900);
 const browserName = () => { const u = navigator.userAgent;
   return /KAKAOTALK/i.test(u) ? '카카오톡 안 브라우저' : /SamsungBrowser/.test(u) ? '삼성 인터넷' : /NAVER/.test(u) ? '네이버 앱' : /; wv\)/.test(u) ? '앱 안 브라우저' : /iPhone|iPad/.test(u) ? '아이폰' : /Chrome/.test(u) ? '크롬' : '이 브라우저'; };
 /* 주소록을 고르는 사이 앱이 다시 시작됐으면 (휴대폰 메모리가 모자라면 그래요) 알려 줘요 */
@@ -644,9 +705,14 @@ function contactsFromFile() {
     });
     vin.addEventListener('change', async e => {
       got = true;
-      const txt = (await Promise.all([...e.target.files].map(f => f.text()))).join('\n');
-      const list = parseVCF(txt);
-      if (!list.length) { toast('파일에서 연락처를 찾지 못했어요. .vcf 파일인지 확인해 주세요'); return; }
+      const fs = [...e.target.files];
+      const txt = (await Promise.all(fs.map(f => f.text().catch(() => '')))).join('\n');
+      const list = parseVCF(txt).concat(parseVCF(txt).length ? [] : parseContactText(txt));
+      if (!list.length) {
+        const m = s.el.querySelector('[data-vcfmsg]');
+        if (m) m.textContent = `받은 파일에서 연락처를 찾지 못했어요 · ${fs.map(f => `${f.name || '이름 없음'} (${f.type || '종류 모름'}, ${f.size}바이트)`).join(', ') || '파일 없음'} · 앞부분: ${txt.slice(0, 40).replace(/\s+/g, ' ') || '(비어 있음)'}`;
+        toast('파일에서 연락처를 찾지 못했어요', 3500); return;
+      }
       s.close(list);
     });
     s.closed.then(res);
@@ -925,19 +991,26 @@ const REGION_OPTS = () => AI.REGIONS.filter(r => !['해운대', '광안리'].inc
 async function placeForPhotos(ps, label) {
   if (!ps.length) return toast('사진이 없어요');
   const none = ps.filter(p => p.lat == null);
-  const area = await listPick(`‘${label}’ 장소 정하기`, `위치가 없는 사진 ${none.length}장 · 전체 ${ps.length}장`, [{ k: 'kr', label: '국내', icon: 'map-trifold' }, { k: 'world', label: '해외', icon: 'globe-hemisphere-east' }]);
-  if (!area) return;
-  const opts = REGION_OPTS().filter(r => area === 'kr' ? r.area !== '해외' : r.area === '해외');
-  const k = await listPick('어디에서 찍었나요?', '', opts.map(r => ({ k: r.name, label: r.name, small: r.area, icon: 'map-pin' }))); if (!k) return;
-  let target = none;
-  if (none.length < ps.length) {
-    const w = await listPick('어느 사진에 넣을까요?', '', [{ k: 'none', label: `위치가 없는 사진만 (${none.length}장)`, icon: 'map-pin' }, { k: 'all', label: `모든 사진 (${ps.length}장)`, small: '이미 있는 위치도 바꿔요', icon: 'images' }]);
+  let target = none.length ? none : ps;
+  if (none.length && none.length < ps.length) {
+    const w = await listPick('어느 사진에 정할까요?', '', [{ k: 'none', label: `위치가 없는 사진만 (${none.length}장)`, icon: 'map-pin' }, { k: 'all', label: `모든 사진 (${ps.length}장)`, small: '이미 있는 위치도 바꿔요', icon: 'images' }]);
     if (!w) return; if (w === 'all') target = ps;
   }
-  if (!target.length) return toast('모든 사진에 이미 위치가 있어요');
+  const p0 = target.find(p => p.lat != null);
+  const pos = await pickPlace(`‘${label}’ 찍은 곳 정하기`, p0 ? { lat: p0.lat, lng: p0.lng, name: p0.placeName || p0.region } : null);
+  if (pos === null && typeof L === 'undefined') return placeByRegion(target);   /* 지도를 못 불러오면 지역 목록으로 */
+  if (!pos) return;
+  const reg = AI.region(pos.lat, pos.lng);
+  for (const p of target) { p.lat = pos.lat; p.lng = pos.lng; p.placeName = pos.name || ''; p.region = pos.name || (reg ? reg.name : '') || p.region; p.geoManual = true; await savePhoto(p); }
+  toast(`${target.length}장의 찍은 곳을 ${pos.name ? `‘${pos.name}’으로 ` : ''}정했어요. 아카이빙 맵에 핀이 꽂혀요`, 3200); render();
+}
+async function placeByRegion(target) {
+  const area = await listPick('지역 고르기', '지도를 불러오지 못해 지역으로 정해요', [{ k: 'kr', label: '국내', icon: 'map-trifold' }, { k: 'world', label: '해외', icon: 'globe-hemisphere-east' }]); if (!area) return;
+  const opts = REGION_OPTS().filter(r => area === 'kr' ? r.area !== '해외' : r.area === '해외');
+  const k = await listPick('어디에서 찍었나요?', '', opts.map(r => ({ k: r.name, label: r.name, small: r.area, icon: 'map-pin' }))); if (!k) return;
   const r = AI.REGIONS.find(x => x.name === k), b0 = r.boxes[0], lat = (b0[0] + b0[1]) / 2, lng = (b0[2] + b0[3]) / 2;
-  for (const p of target) { p.lat = lat; p.lng = lng; p.region = r.name; p.geoManual = true; await savePhoto(p); }
-  toast(`${target.length}장을 ‘${r.name}’으로 정했어요. 아카이빙 맵에 핀이 꽂혀요`, 3200); render();
+  for (const p of target) { p.lat = lat; p.lng = lng; p.region = r.name; p.placeName = ''; p.geoManual = true; await savePhoto(p); }
+  toast(`${target.length}장을 ‘${r.name}’으로 정했어요`, 3200); render();
 }
 
 /* ── 유튜브 (무료 키) ── */

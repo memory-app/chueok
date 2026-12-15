@@ -245,68 +245,132 @@ function vGeo() {
 function vMap() {
   const band = st.mapBand, places = mapPlaces(band), all = mapPlaces('all');
   const withLoc = [...st.photos.values()].filter(p => p.lat != null && (band === 'all' || p.band === band)).length;
-  const view = st.mapView || (all.length && all.every(inKorea) ? 'korea' : 'world');
+  const view = st.mapView || 'fit';
   const bands = [...new Set(all.map(p => p.band))].sort((a, b) => a - b);
   return `<section class="view">${header('아카이빙 맵', { right: `<button class="ib" type="button" data-act="go" data-to="#settings" aria-label="설정">${icon('gear-six')}</button>` })}
     ${searchBox()}
-    <div class="map" data-map data-view="${view}"><svg data-mapsvg></svg>
-      <div class="mapsw"><button type="button" data-act="mapView" data-v="world" class="${view === 'world' ? 'on' : ''}">세계</button><button type="button" data-act="mapView" data-v="korea" class="${view === 'korea' ? 'on' : ''}">한국</button></div>
+    <div class="map" data-map data-view="${view}"><div class="leaf" data-leaf></div>
+      <div class="mapsw"><button type="button" data-act="mapView" data-v="fit" class="${view === 'fit' ? 'on' : ''}">사진 모두</button><button type="button" data-act="mapView" data-v="korea" class="${view === 'korea' ? 'on' : ''}">한국</button><button type="button" data-act="mapView" data-v="world" class="${view === 'world' ? 'on' : ''}">세계</button></div>
       <p class="maploading" data-maploading>지도를 불러오는 중…</p></div>
     <nav class="ages" aria-label="나이대"><div class="rail">${bands.map(b => `<button class="age${band === b ? ' on' : ''}" type="button" data-act="mapBand" data-b="${b}">${bandLabel(b)}</button>`).join('')}
       <button class="age all${band === 'all' ? ' on' : ''}" type="button" data-act="mapBand" data-b="all">All</button></div></nav>
     <div class="sum"><button class="box" type="button" data-act="${places.length ? 'mapPlaces' : 'go'}" data-to="#geo"><b>${places.length}곳</b><small>추억이 있는 곳${places.some(p => p.abroad) ? ` · 해외 ${places.filter(p => p.abroad).length}곳` : ''}</small><i class="more">${icoPlain('caret-right', 's', 'ph-bold')}</i></button>
       <button class="box" type="button" data-act="go" data-to="#geo"><b>${withLoc}장</b><small>위치가 있는 사진 · 전체 ${band === 'all' ? st.photos.size : photosOfBand(band).length}장</small><i class="more">${icoPlain('caret-right', 's', 'ph-bold')}</i></button></div>
     ${places.length ? `<div class="row"><h2>다녀온 순서 <small>점선 = 이동 경로</small></h2></div>
-      <div class="plist">${places.map(p => `<button class="place" type="button" data-act="go" data-to="#search/${encodeURIComponent(p.name)}">${ph(p.cover)}
+      <div class="plist">${places.map(p => `<button class="place" type="button" data-act="mapFocus" data-name="${esc(p.name)}">${ph(p.cover)}
         <span class="f"><b>${esc(p.name)}</b><small>${p.first < Infinity ? fmtMonth(p.first) : '날짜 없음'} · 사진 ${p.n}장</small></span><span class="tag real">${bandLabel(p.band)}</span></button>`).join('')}</div>`
       : emptyCard('위치가 있는 사진이 아직 없어요', `휴대폰 카메라의 ‘위치 태그’를 켜고 찍은 사진을 가져오면, 찍은 곳에 금색 핀이 자동으로 꽂혀요.${st.photos.size ? '<br><br>위치 태그를 켜고 찍었는데도 안 나오면: 안드로이드 사진 선택 창이 위치 정보를 지우고 보내는 경우가 있어요. <b>내 보관소 › 폴더 › 메뉴(⋯) › 장소 정하기</b>로 찍은 곳을 직접 정하면 핀이 꽂혀요.' : ''}`)}
   </section>${dock()}`;
 }
-let geoP = null;
-function loadGeo() {
-  return geoP || (geoP = (async () => {
-    const js = u => new Promise((res, rej) => { if (document.querySelector(`script[src="${u}"]`)) return res(); const s = document.createElement('script'); s.src = u; s.crossOrigin = 'anonymous'; s.onload = res; s.onerror = () => rej(new Error('지도 파일을 불러오지 못했어요')); document.head.appendChild(s); });
-    await js('https://cdn.jsdelivr.net/npm/d3-array@3'); await js('https://cdn.jsdelivr.net/npm/d3-geo@3'); await js('https://cdn.jsdelivr.net/npm/topojson-client@3');
-    const t = await (await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json')).json();
-    const world = topojson.feature(t, t.objects.countries);
-    return { world, land: { type: 'FeatureCollection', features: world.features.filter(f => f.id !== '010') } };
-  })().catch(e => { geoP = null; throw e; }));
+/* ── 지도: 오픈스트리트맵(무료) + Leaflet ──
+   사진마다 찍은 자리에 핀. 가까운 사진은 멀리서 보면 숫자로 묶이고, 확대하면 한 장씩 나뉘어요. */
+let leafP = null;
+const loadScript = u => new Promise((res, rej) => { if (document.querySelector(`script[src="${u}"]`)) return res(); const sc = document.createElement('script'); sc.src = u; sc.crossOrigin = 'anonymous'; sc.onload = res; sc.onerror = () => rej(new Error('지도 파일을 불러오지 못했어요')); document.head.appendChild(sc); });
+const loadCss = u => { if (!document.querySelector(`link[href="${u}"]`)) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = u; l.crossOrigin = 'anonymous'; document.head.appendChild(l); } };
+function loadLeaflet() {
+  return leafP || (leafP = (async () => {
+    loadCss('https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'); loadCss('https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css');
+    await loadScript('https://unpkg.com/leaflet@1.9.4/dist/leaflet.js');
+    await loadScript('https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js');
+  })().catch(e => { leafP = null; throw e; }));
+}
+function osmLayer() {
+  return L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' });
 }
 async function drawArchiveMap() {
-  const map = app.querySelector('[data-map]'); if (!map) return;
-  let g;
-  try { g = await loadGeo(); } catch (e) { const l = map.querySelector('[data-maploading]'); if (l) l.textContent = '지도를 불러오지 못했어요. 인터넷 연결을 확인해 주세요'; return; }
-  if (!map.isConnected) return;
-  map.querySelector('[data-maploading]')?.remove();
-  const W = map.clientWidth, H = map.clientHeight, view = map.dataset.view, places = mapPlaces(st.mapBand);
-  const proj = d3.geoNaturalEarth1();
-  if (view === 'korea') proj.rotate([-127.8, -36]).fitExtent([[34, 46], [W - 34, H - 14]], { type: 'MultiPoint', coordinates: [[124.6, 33.1], [131.0, 38.7]] });
-  else proj.rotate([-30, 0]).fitExtent([[4, 40], [W - 4, H - 6]], g.land);
-  const path = d3.geoPath(proj);
-  const route = places.length > 1 ? `<path class="route" d="${path({ type: 'LineString', coordinates: places.map(p => [p.lng, p.lat]) }) || ''}"/>` : '';
-  map.querySelector('[data-mapsvg]').innerHTML = `<path class="land" d="${path(g.world)}"/>${route}`;
-  map.querySelectorAll('.pin,.bub').forEach(e => e.remove());
-  /* 핀 → 말풍선은 겹치지 않는 쪽(위·아래·오른쪽·왼쪽)에, 자리가 없으면 핀만 */
-  const placed = [];
-  const hit = r => placed.some(q => !(r.x + r.w < q.x || q.x + q.w < r.x || r.y + r.h < q.y || q.y + q.h < r.y));
-  places.forEach((p, i) => {
-    const [x, y] = proj([p.lng, p.lat]) || [-99, -99];
-    if (x < 0 || x > W || y < 0 || y > H) return;
-    const pin = document.createElement('span'); pin.className = 'pin'; pin.style.left = x + 'px'; pin.style.top = y + 'px';
-    pin.innerHTML = icoPlain('map-pin', '', 'ph-fill'); map.appendChild(pin);
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'bub' + (i === places.length - 1 ? '' : ' dim');
-    b.dataset.act = 'go'; b.dataset.to = '#search/' + encodeURIComponent(p.name);
-    b.innerHTML = `${esc(bandLabel(p.band) + ': ' + p.name)}<img alt="">`;
-    map.appendChild(b);
-    const w = b.offsetWidth, h = b.offsetHeight, cl = v => Math.max(4, Math.min(W - 4 - w, v));
-    const tries = [{ x: cl(x - w / 2), y: y - 26 - h }, { x: cl(x - w / 2), y: y + 4 }, { x: x + 12, y: y - 14 - h / 2 }, { x: x - 12 - w, y: y - 14 - h / 2 }]
-      .map(r => ({ ...r, w, h })).filter(r => r.x >= 2 && r.x + w <= W - 2 && r.y >= 30 && r.y + h <= H - 2);
-    const spot = tries.find(r => !hit(r));
-    if (!spot) { b.remove(); return; }
-    placed.push(spot, { x: x - 10, y: y - 22, w: 20, h: 22 });
-    b.style.left = spot.x + 'px'; b.style.top = spot.y + 'px';
-    thumbURL(p.cover).then(u => { const im = b.querySelector('img'); if (u && im) im.src = u; else if (im) im.remove(); });
+  const box = app.querySelector('[data-map]'); if (!box) return;
+  try { await loadLeaflet(); } catch (e) { const l = box.querySelector('[data-maploading]'); if (l) l.textContent = '지도를 불러오지 못했어요. 인터넷 연결을 확인해 주세요'; return; }
+  if (!box.isConnected) return;
+  box.querySelector('[data-maploading]')?.remove();
+  if (st.leaf) { try { st.leaf.remove(); } catch (e) {} st.leaf = null; }
+  const m = L.map(box.querySelector('[data-leaf]'), { worldCopyJump: true, minZoom: 1, maxZoom: 19, zoomSnap: .5 });
+  st.leaf = m; osmLayer().addTo(m);
+  const band = st.mapBand, ps = [...st.photos.values()].filter(p => p.lat != null && p.lng != null && (band === 'all' || p.band === band));
+  await Promise.all(ps.map(p => thumbURL(p.id).catch(() => '')));
+  if (!box.isConnected) return;
+  const cl = L.markerClusterGroup({ showCoverageOnHover: false, maxClusterRadius: 46, spiderfyOnMaxZoom: true,
+    iconCreateFunction: c => { const first = c.getAllChildMarkers()[0]; const u = first && st.thumbURL.get(first.options.pid);
+      return L.divIcon({ className: 'mcl', html: `${u ? `<img src="${u}" alt="">` : ''}<b>${c.getChildCount()}</b>`, iconSize: [48, 48], iconAnchor: [24, 24] }); } });
+  const byId = new Map();
+  ps.forEach(p => {
+    const u = st.thumbURL.get(p.id);
+    const mk = L.marker([p.lat, p.lng], { pid: p.id, icon: L.divIcon({ className: 'mph', html: u ? `<img src="${u}" alt="">` : icoPlain('image', '', 'ph-fill'), iconSize: [44, 44], iconAnchor: [22, 50], popupAnchor: [0, -46] }) });
+    const pop = document.createElement('div'); pop.className = 'mpop';
+    pop.innerHTML = `${u ? `<img src="${u}" alt="">` : ''}<b>${esc(p.placeName || p.region || '찍은 곳')}</b><small>${fmtDate(p.takenAt)} · ${bandKo(p.band)}</small><button type="button" class="btn gold">사진 보기</button>`;
+    pop.querySelector('button').addEventListener('click', () => go('#photo/' + p.id));
+    mk.bindPopup(pop, { closeButton: false, maxWidth: 220 });
+    cl.addLayer(mk); byId.set(p.id, mk);
   });
+  m.addLayer(cl);
+  /* 다녀온 순서 점선 */
+  const places = mapPlaces(band);
+  if (places.length > 1) L.polyline(places.map(p => [p.lat, p.lng]), { color: '#f6dca2', weight: 2, dashArray: '6 6', opacity: .85, interactive: false }).addTo(m);
+  const view = st.mapView || 'fit', focus = st.mapFocus; st.mapFocus = null;
+  if (focus && focus.pid && byId.has(focus.pid)) { const fp = st.photos.get(focus.pid); m.setView([fp.lat, fp.lng], 18); setTimeout(() => cl.zoomToShowLayer(byId.get(focus.pid), () => byId.get(focus.pid).openPopup()), 300); }
+  else if (focus && focus.bounds) m.fitBounds(focus.bounds, { padding: [40, 40], maxZoom: 17 });
+  else if (view === 'korea') m.setView([36.2, 127.8], 6.5);
+  else if (view === 'world' || !ps.length) m.setView([25, 60], 2);
+  else if (ps.length === 1) m.setView([ps[0].lat, ps[0].lng], 16);
+  else m.fitBounds(L.latLngBounds(ps.map(p => [p.lat, p.lng])), { padding: [36, 36], maxZoom: 17 });
+  setTimeout(() => m.invalidateSize(), 200);
+}
+
+/* 장소 고르기 창: 주소·장소 이름 검색(오픈스트리트맵 무료 검색) 또는 지도를 눌러 직접 찍기 */
+async function pickPlace(title, init) {
+  try { await loadLeaflet(); } catch (e) { return null; }
+  const s = sheet(`<h2>${esc(title)}</h2>
+    <form class="psearch" data-psearch><div class="field"><input type="search" placeholder="주소나 장소 이름 (예: 해운대 해수욕장)" aria-label="주소나 장소 이름" enterkeyhint="search"></div><button class="btn gold" type="submit">찾기</button></form>
+    <div class="list presults" data-presults></div>
+    <div class="pmap" data-pmap></div>
+    <p class="note" data-pnote style="margin:6px 0 10px">찾기로 고르거나, 지도를 눌러 찍은 곳에 핀을 꽂으세요. 핀은 끌어서 옮길 수 있어요.</p>
+    <div class="btns" style="padding:0"><button class="btn" type="button" data-x="0">취소</button><button class="btn gold" type="button" data-x="1" disabled>여기로 정하기</button></div>`);
+  const m = L.map(s.el.querySelector('[data-pmap]'), { zoomSnap: .5 }); osmLayer().addTo(m);
+  if (init) m.setView([init.lat, init.lng], 15); else m.setView([36.2, 127.8], 6.5);
+  setTimeout(() => m.invalidateSize(), 250);
+  let pos = null, mk = null, label = '';
+  const ok = s.el.querySelector('[data-x="1"]'), note = s.el.querySelector('[data-pnote]');
+  const setPos = (lat, lng, name) => {
+    pos = { lat, lng }; label = name || '';
+    if (!mk) { mk = L.marker([lat, lng], { draggable: true, icon: L.divIcon({ className: 'mpin', html: icoPlain('map-pin', '', 'ph-fill'), iconSize: [34, 34], iconAnchor: [17, 32] }) }).addTo(m);
+      mk.on('dragend', () => { const q = mk.getLatLng(); setPos(q.lat, q.lng, ''); }); }
+    else mk.setLatLng([lat, lng]);
+    ok.disabled = false; note.textContent = label ? `‘${label}’` : `지도에서 고른 곳 (${lat.toFixed(5)}, ${lng.toFixed(5)})`;
+  };
+  if (init) setPos(init.lat, init.lng, init.name || '');
+  m.on('click', e => setPos(e.latlng.lat, e.latlng.lng, ''));
+  const res = s.el.querySelector('[data-presults]');
+  /* 국내에서 먼저 찾고, 없으면(또는 ‘해외까지’를 누르면) 전 세계에서 */
+  const find = async (q, world) => {
+    res.innerHTML = '<p class="note" style="margin:4px 0">찾는 중…</p>';
+    try {
+      let r = await (await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=ko${world ? '' : '&countrycodes=kr'}&q=${encodeURIComponent(q)}`)).json();
+      if (!r.length && !world) { await new Promise(t => setTimeout(t, 1100)); return find(q, true); }
+      if (!r.length) { res.innerHTML = '<p class="note" style="margin:4px 0">찾지 못했어요. 더 짧게(예: 해운대) 적거나, 지도를 눌러 직접 찍어 주세요.</p>'; return; }
+      res.innerHTML = r.map((x, i) => `<button class="li" type="button" data-i="${i}">${icon('map-pin')}<span class="f">${esc(x.name || x.display_name.split(',')[0])}<small>${esc(x.display_name)}</small></span></button>`).join('')
+        + (world ? '' : `<button class="chip" type="button" data-world style="margin:6px 0">${icoPlain('globe-hemisphere-east', 's')}해외에서 찾기</button>`);
+      res.querySelector('[data-world]')?.addEventListener('click', () => find(q, true));
+      res.querySelectorAll('[data-i]').forEach(b => b.addEventListener('click', () => {
+        const x = r[+b.dataset.i]; setPos(+x.lat, +x.lon, x.name || x.display_name.split(',')[0].trim());
+        m.setView([+x.lat, +x.lon], 16); res.innerHTML = '';
+      }));
+    } catch (err) { res.innerHTML = '<p class="note" style="margin:4px 0">검색하지 못했어요. 인터넷 연결을 확인하거나 지도를 눌러 직접 찍어 주세요.</p>'; }
+  };
+  s.el.querySelector('[data-psearch]').addEventListener('submit', e => {
+    e.preventDefault(); const q = e.target.querySelector('input').value.trim(); if (q) find(q, false);
+  });
+  s.el.querySelector('[data-x="0"]').addEventListener('click', () => s.close(null));
+  ok.addEventListener('click', async () => {
+    if (!pos) return;
+    ok.disabled = true; ok.textContent = '저장 중…';
+    if (!label) {   /* 지도에서 찍은 곳은 동네 이름을 한 번만 물어봐요 */
+      try {
+        const r = await (await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=16&accept-language=ko&lat=${pos.lat}&lon=${pos.lng}`)).json(), d = r.address || {};
+        label = d.tourism || d.amenity || d.leisure || d.neighbourhood || d.quarter || d.suburb || d.village || d.town || d.city_district || d.borough || d.city || d.county || d.state || '';
+      } catch (e) {}
+    }
+    s.close({ ...pos, name: label });
+  });
+  const out = await s.closed; try { m.remove(); } catch (e) {} return out;
 }
 
 /* ── 공개: 내 보관소에 올리기 (사진을 긴 변 960으로 줄여 데이터베이스에) ── */
@@ -367,8 +431,48 @@ function socialAfter(r, a) {
 
 /* ── 버튼 동작 ── */
 Object.assign(ACT, {
-  homeCat: el => { st.homeCat = el.dataset.c; render(); },
+  /* 카테고리는 주소로 (#me/30/동호회): 폴더에 들어갔다 뒤로 오면 그 카테고리, 한 번 더 뒤로면 내 보관소 */
+  homeCat: el => {
+    const band = (location.hash.split('/')[1] || curBand()), c = el.dataset.c;
+    if (!c && st.homeCat && st.cameFromApp && history.length > 1) return history.back();
+    go(`#me/${band}${c ? '/' + encodeURIComponent(c) : ''}`);
+  },
+  catEdit: async el => {
+    const band = +el.dataset.band, hid = S.get().hiddenCats || {};
+    const all = photosOfBand(band), m = new Map();
+    all.forEach(p => photoCats(p).forEach(c => m.set(c, (m.get(c) || 0) + 1)));
+    topFolders(band).forEach(f => { if (!m.has(f.name)) m.set(f.name, 0); });
+    const shown = [...m.keys()].filter(c => !catHidden(c, band)), hidden = Object.keys(hid);
+    const k = await listPick('카테고리 편집', '지울 카테고리를 고르세요. 사진은 지워지지 않아요.', [
+      ...shown.map(c => ({ k: 'h:' + c, label: c, small: `${m.get(c)}장${topFolders(band).some(f => f.name === c) ? ' · 폴더 있음' : ''}`, icon: 'minus-circle' })),
+      ...hidden.map(c => ({ k: 's:' + c, label: c + ' (지운 카테고리)', small: '눌러서 다시 보이기', icon: 'arrow-counter-clockwise' }))]);
+    if (!k) return;
+    const c = k.slice(2), S2 = { ...(S.get().hiddenCats || {}) };
+    if (k[0] === 's') { delete S2[c]; S.set({ hiddenCats: S2 }); toast(`‘${c}’ 카테고리를 다시 보여요`); return render(); }
+    const f = topFolders(band).find(x => x.name === c);
+    let how = 'hide';
+    if (f) {
+      how = await listPick(`‘${c}’ 카테고리 지우기`, '', [{ k: 'hide', label: '버튼만 지우기', small: '사진·폴더는 그대로', icon: 'eye-slash' },
+        { k: 'folder', label: '폴더도 지우기', small: `폴더 속 사진 ${photosIn(f.id).length}장은 All에 그대로 남아요`, icon: 'trash' }]);
+      if (!how) return;
+      if (how === 'folder' && !await confirmBox(`‘${f.name}’ 폴더를 지울까요?`, '폴더만 지워지고 사진은 나이대 All에 그대로 남아요.', '폴더 지우기', true)) return;
+    }
+    S2[c] = Date.now(); S.set({ hiddenCats: S2 });
+    if (how === 'folder') await deleteFolder(f.id);
+    toast(`‘${c}’ 카테고리를 지웠어요${how === 'folder' ? ' (폴더도)' : ''}`);
+    if (st.homeCat === c) go('#me/' + band); else render();
+  },
   comTab: el => { st.comTab = el.dataset.t; if (el.dataset.t === 'media' && ytKey() && !st.yt[st.ytTab]) loadYT(st.ytTab); render(); },
+  mapFocus: el => {
+    const nm = el.dataset.name, band = st.mapBand;
+    const pts = [...st.photos.values()].filter(p => p.lat != null && (band === 'all' || p.band === band) && (p.region || '이름 없는 곳') === nm).map(p => [p.lat, p.lng]);
+    if (!pts.length || !st.leaf) return;
+    const bd = L.latLngBounds(pts);
+    if (bd.getNorthEast().distanceTo(bd.getSouthWest()) < 50) st.leaf.setView(bd.getCenter(), 17);
+    else st.leaf.fitBounds(bd, { padding: [40, 40], maxZoom: 17 });
+    app.querySelector('[data-map]').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  },
+  mapPhoto: el => { st.mapFocus = { pid: el.dataset.id }; st.mapView = ''; st.mapBand = 'all'; go('#map'); },
   mapPlaces: () => { const l = app.querySelector('.plist'); if (l) l.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
   placeMany: async () => {
     const band = st.mapBand, no = [...st.photos.values()].filter(p => p.lat == null && (band === 'all' || p.band === band)).sort(byDateDesc);

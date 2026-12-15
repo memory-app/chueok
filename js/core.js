@@ -13,7 +13,11 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const icon = (n, cls = '') => `<i class="i ${cls} ph-duotone ph-${n}" aria-hidden="true"></i>`;
 const icoPlain = (n, cls = '', w = 'ph-bold') => `<i class="i ${cls} ${w} ph-${n}" aria-hidden="true"></i>`;
 const go = h => { if (location.hash === h) render(); else location.hash = h; };
-const back = fallback => { if (history.length > 1 && st.cameFromApp) history.back(); else go(fallback || '#home'); };
+/* 뒤로: 내 보관소로 돌아가야 하는 화면(폴더 등)은 바로 전 화면이 내 보관소일 때만 '뒤로', 아니면 내 보관소로 바로 가요 */
+const back = fallback => {
+  const fb = fallback || '#home', toMe = /^#me\b/.test(fb), prevMe = /^me\b/.test(st.prevHash || '');
+  if (history.length > 1 && st.cameFromApp && (!toMe || prevMe)) history.back(); else go(fb);
+};
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const today = () => new Date();
 

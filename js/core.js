@@ -325,27 +325,36 @@ function folderPicker(band, title, exclude = []) {
   return s.closed;
 }
 
-/* 공개·공유 대상 고르기 (커뮤니티의 모임·친구) */
-function targetPicker(type) {
+/* 공개·공유 대상 고르기: 앱 친구(공개할 때, 실제로 보여요) + 연락처 친구·모임(시험 기능)
+   돌려주는 값: { uids: [{uid,name}], gids: [...] } 또는 취소하면 null */
+function targetPicker(type, opt = {}) {
   const gs = [...st.groups.values()];
-  if (!gs.length) {
+  const cloudOk = type === 'public' && typeof cloudOn === 'function' && cloudOn();
+  const me = cloudOk && typeof signedIn === 'function' && signedIn();
+  const fr = me ? CS().following : [];
+  if (!gs.length && !fr.length && !cloudOk) {
     return confirmBox('먼저 모임이나 친구를 만들어 주세요', '커뮤니티에서 모임·친구 폴더를 만든 뒤 공개·공유할 수 있어요.', '커뮤니티로').then(ok => { if (ok) go('#community'); return null; });
   }
-  const chosen = new Set();
-  const s = sheet(`<h2>${type === 'public' ? '공개할 대상' : '공유할 대상'}</h2>
-    <p class="d">${type === 'public' ? '공개: 상대는 보기만 하고 가져갈 수 없어요.' : '공유: 상대가 원하는 사진을 골라 가져갈 수 있어요.'} <span class="tag fake">시험 기능 · 실제 전달 없음</span></p>
-    <div class="list"><button class="li" type="button" data-all="1"><span class="cb">${icoPlain('check', 's')}</span><span class="f">모든 모임·친구</span></button>
-    ${gs.map(g => `<button class="li" type="button" data-g="${g.id}"><span class="cb">${icoPlain('check', 's')}</span><span class="f">${esc(g.name)}<small>${g.kind === 'person' ? '개인' : '모임 · ' + g.members.length + '명'}</small></span></button>`).join('')}</div>
+  const cu = new Set(), cg = new Set(), pre = new Set(opt.already || []);
+  const row = (k, id, name, small, on) => `<button class="li${on ? ' on' : ''}" type="button" data-${k}="${esc(id)}"><span class="cb">${icoPlain('check', 's')}</span><span class="f">${esc(name)}<small>${esc(small)}</small></span></button>`;
+  const appSec = cloudOk ? `<h3 class="pto">${icoPlain('planet', 's')}앱 친구 <small>고른 사람만 볼 수 있어요</small></h3>
+    ${!me ? '<p class="note">로그인하면 앱 친구에게 실제로 공개할 수 있어요.</p>'
+      : fr.length ? `<div class="list">${fr.map(f => row('u', f.uid, f.name || '이름 없음', pre.has(f.uid) ? '이미 공개함' : '앱 친구', false)).join('')}</div>`
+      : '<p class="note">아직 앱 친구가 없어요. 커뮤니티에서 ‘카톡으로 친구 초대하기’를 해 보세요.</p>'}` : '';
+  const grpSec = gs.length ? `${cloudOk ? `<h3 class="pto">${icoPlain('address-book', 's')}연락처 친구·모임 <small>시험 기능 · 실제 전달 없음</small></h3>` : ''}
+    <div class="list">${gs.map(g => row('g', g.id, g.name, g.kind === 'person' ? '연락처 친구' : '모임 · ' + g.members.length + '명', false)).join('')}</div>` : '';
+  const s = sheet(`<h2>${type === 'public' ? '누구에게 공개할까요?' : '누구에게 공유할까요?'}</h2>
+    <p class="d">${type === 'public' ? '공개: 고른 사람만 보고, 가져갈 수는 없어요.' : '공유: 고른 사람이 원하는 사진을 골라 가져갈 수 있어요.'}${cloudOk ? '' : ' <span class="tag fake">시험 기능 · 실제 전달 없음</span>'}</p>
+    ${appSec}${grpSec}
     <div class="btns" style="padding:0"><button class="btn" type="button" data-x="0">취소</button><button class="btn gold" type="button" data-x="1">${type === 'public' ? '공개하기' : '공유하기'}</button></div>`);
-  const sync = () => {
-    s.el.querySelectorAll('[data-g]').forEach(b => b.classList.toggle('on', chosen.has(b.dataset.g)));
-    s.el.querySelector('[data-all]').classList.toggle('on', chosen.size === gs.length);
-  };
   s.el.addEventListener('click', e => {
-    const g = e.target.closest('[data-g]'), a = e.target.closest('[data-all]'), x = e.target.closest('[data-x]');
-    if (g) { chosen.has(g.dataset.g) ? chosen.delete(g.dataset.g) : chosen.add(g.dataset.g); sync(); }
-    if (a) { if (chosen.size === gs.length) chosen.clear(); else gs.forEach(z => chosen.add(z.id)); sync(); }
-    if (x) { if (x.dataset.x === '1' && !chosen.size) return toast('대상을 하나 이상 골라 주세요'); s.close(x.dataset.x === '1' ? [...chosen] : null); }
+    const u = e.target.closest('[data-u]'), g = e.target.closest('[data-g]'), x = e.target.closest('[data-x]');
+    if (u) { const k = u.dataset.u; cu.has(k) ? cu.delete(k) : cu.add(k); u.classList.toggle('on', cu.has(k)); }
+    if (g) { const k = g.dataset.g; cg.has(k) ? cg.delete(k) : cg.add(k); g.classList.toggle('on', cg.has(k)); }
+    if (x) {
+      if (x.dataset.x === '1' && !cu.size && !cg.size) return toast('보여 줄 사람을 한 명 이상 골라 주세요');
+      s.close(x.dataset.x === '1' ? { uids: fr.filter(f => cu.has(f.uid)).map(f => ({ uid: f.uid, name: f.name || '' })), gids: [...cg] } : null);
+    }
   });
   return s.closed;
 }

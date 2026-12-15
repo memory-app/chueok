@@ -35,7 +35,7 @@ function render() {
       st.homeCat = b ? decodeURIComponent(b) : '';
       html = vMe(band); break;
     }
-    case 'pub': html = vPub(); break;
+    case 'pub': html = vPub(a); break;
     case 'profile': html = vProfile(); break;
     case 'u': html = vUser(a); break;
     case 'chat': html = vChat(a); break;
@@ -926,15 +926,11 @@ async function openViewer(id) {
 
 /* ── 공개·공유 (시험: 기록과 알림 표시만) ── */
 async function sharePhotos(ids, type, folderName) {
-  /* 테스트 서버가 있으면 '내 보관소에 공개'(친구들이 실제로 봄)를 먼저 고를 수 있어요 */
-  if (type === 'public' && Cloud.configured()) {
-    const k = await listPick('어디에 공개할까요?', '', [
-      { k: 'cloud', label: '내 보관소에 공개', small: Cloud.state.user ? '등록한 친구들이 내 보관소에서 봐요 (테스트 서버)' : '테스트 서버 로그인이 필요해요', icon: 'planet' },
-      { k: 'groups', label: '가족실·모임에 알리기', small: '시험 기능 · 실제 전달 없음', icon: 'users-three' }]);
-    if (!k) return;
-    if (k === 'cloud') return publishToArchive(ids);
-  }
-  const gids = await targetPicker(type); if (!gids) return;
+  const pick = await targetPicker(type, { already: ids.length === 1 ? ((st.photos.get(ids[0]) || {}).pubTo || []).map(f => f.uid) : [] });
+  if (!pick) return;
+  /* 앱 친구: 고른 사람만 실제로 볼 수 있게 서버에 공개 */
+  if (pick.uids.length) await publishToArchive(ids, pick.uids);
+  const gids = pick.gids; if (!gids.length) return;
   const sh = { id: uid(), type, photoIds: ids, groupIds: gids, at: Date.now(), incoming: false, folderName: folderName || '' };
   st.shares.unshift(sh); await DB.put('shares', sh);
   for (const g of gids.map(x => st.groups.get(x))) { g.unseen = (g.unseen || 0) + 1; await saveGroup(g); }

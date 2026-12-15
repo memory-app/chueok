@@ -429,6 +429,9 @@ i.i{filter:drop-shadow(0 0 3px rgb(var(--g)/.35))}
 .mm .pic img{width:100%;height:100%;object-fit:cover}
 .mm b{display:block;font-size:12px;margin:4px 2px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mm small{display:block;color:var(--mute);font-size:10.5px;margin:0 2px 2px}
+.mm small.to{color:var(--gold2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mm small.to i{margin-right:3px}
+.pinfo{display:flex;gap:12px;align-items:center;margin-bottom:10px}.pinfo .pic{width:64px;height:64px;flex:none;border-radius:10px;overflow:hidden}.pinfo .pic img{width:100%;height:100%;object-fit:cover}.pinfo h2{margin:0}.pinfo .d{margin:2px 0 0}
+.pto{display:flex;align-items:center;gap:6px;font-size:14px;margin:6px 0 8px;color:var(--gold2)}.pto small{color:var(--mute);font-weight:400;margin-left:auto}
 
 /* 프로필 설정 */
 .pfedit{display:flex;flex-direction:column;align-items:center;padding:4px 16px 8px}

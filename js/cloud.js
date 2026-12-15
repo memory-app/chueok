@@ -163,16 +163,19 @@ window.Cloud = (() => {
 
     /* ── 공개한 기억 ── */
     memId: pid => state.user.uid + '_' + pid,
-    async publish(m) {
+    /* to: 이 기억을 볼 수 있는 친구 번호들. 고른 사람만 봐요 (서버 규칙도 확인해요) */
+    async publish(m, to) {
       need();
-      const d = { ...m, uid: state.user.uid, visible: !state.me || state.me.visible !== false, createdAt: Date.now() };
+      const d = { ...m, to: [...new Set(to || [])], uid: state.user.uid, visible: !state.me || state.me.visible !== false, createdAt: Date.now() };
       await F.setDoc(F.doc(db, 'memories', state.user.uid + '_' + m.pid), d);
     },
+    async setMemTo(pid, to) { need(); await F.updateDoc(F.doc(db, 'memories', state.user.uid + '_' + pid), { to: [...new Set(to)] }); },
     async unpublish(pid) { need(); await F.deleteDoc(F.doc(db, 'memories', state.user.uid + '_' + pid)); },
     async memories(uid) {
       await boot(); need();
       const col = F.collection(db, 'memories');
-      const q = uid === state.user.uid ? F.query(col, F.where('uid', '==', uid)) : F.query(col, F.where('uid', '==', uid), F.where('visible', '==', true));
+      const q = uid === state.user.uid ? F.query(col, F.where('uid', '==', uid))
+        : F.query(col, F.where('uid', '==', uid), F.where('visible', '==', true), F.where('to', 'array-contains', state.user.uid));
       return (await F.getDocs(q)).docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.takenAt || b.createdAt || 0) - (a.takenAt || a.createdAt || 0));
     },
 

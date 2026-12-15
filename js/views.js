@@ -360,7 +360,7 @@ function vPhoto(id, ctx) {
         <button class="chip" type="button" data-act="reband" data-id="${p.id}">${icon('arrows-left-right', 's')}나이대 바꾸기</button>
         ${p.keepOrig ? `<button class="chip" type="button" data-act="origDrop" data-id="${p.id}">${icon('file-image', 's')}원본 보관 중 · 빼기</button>`
           : `<label class="chip" style="cursor:pointer">${icon('file-plus', 's')}원본 넣기<input type="file" accept="image/*" hidden data-orig="${p.id}"></label>`}</div>
-      ${p.pubCloud ? `<p class="note" style="margin:0 0 10px;display:flex;align-items:center;gap:8px">${icon('planet', 's')} 내 보관소에 공개 중 <button class="chip" type="button" data-act="unpub" data-id="${p.id}" style="margin-left:auto">공개 취소</button></p>` : ''}
+      ${p.pubCloud ? `<p class="note" style="margin:0 0 10px;display:flex;align-items:center;gap:8px">${icon('planet', 's')} ${p.pubTo && p.pubTo.length ? `앱 친구 ${esc(p.pubTo.map(f => f.name || '친구').join(', '))}에게 공개 중` : '예전 방식 공개 · 지금은 아무에게도 안 보여요'} <button class="chip" type="button" data-act="unpub" data-id="${p.id}" style="margin-left:auto">공개 취소</button></p>` : ''}
       ${si.pub.length || si.shr.length ? `<p class="note" style="margin:0 0 10px">${si.pub.length ? `${icon('eye', 's')} 공개: ${esc(si.pub.join(', '))} ` : ''}${si.shr.length ? `${icon('users-three', 's')} 공유: ${esc(si.shr.join(', '))}` : ''}</p>` : ''}
       <div class="acts" style="margin-bottom:12px">
         <button class="act" type="button" data-act="go" data-to="#edit/${p.id}">${icon('magic-wand')}꾸미기<em>필터·음악</em></button>

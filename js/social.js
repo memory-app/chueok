@@ -96,22 +96,89 @@ function vMe(b) {
   </section>${dock()}`;
 }
 
-/* ── 공유 공개: 친구에게 공개한 기억 (예전 내 보관소 아래에 있던 것) ── */
-function vPub() {
-  let grid;
-  if (signedIn()) {
-    if (!st.myMem) { st.myMem = { loading: true, list: [] }; Cloud.memories(CS().user.uid).then(l => { st.myMem = { list: l }; if (location.hash.startsWith('#pub')) render(); }).catch(e => { st.myMem = { list: [], err: Cloud.errText(e) }; if (location.hash.startsWith('#pub')) render(); }); }
-    grid = `<div class="row"><h2>공개한 기억 <small>${st.myMem && st.myMem.list ? st.myMem.list.length + '개' : ''}</small></h2></div>
-      ${st.myMem.loading ? '<p class="note">불러오는 중…</p>' : st.myMem.err ? `<p class="note">${esc(st.myMem.err)}</p>` : memGrid(st.myMem.list, true)
-      || emptyCard('아직 공개한 기억이 없어요', '사진 화면에서 ‘공개’를 누르고 ‘내 보관소에 공개’를 고르면 친구들이 볼 수 있어요.')}`;
-  } else {
-    const loc = photosOfBand('all').filter(p => shareInfo(p.id).pub.length);
-    grid = `${cloudOn() ? (CS().ready ? loginCard('로그인하면 공개한 기억을 친구가 볼 수 있어요.') : '<p class="note">테스트 서버에 연결하는 중…</p>') : notConfigured()}
-      ${loc.length ? `<div class="row"><h2>공개 표시한 사진 <small>이 휴대폰</small></h2></div><div class="mgrid">${loc.slice(0, 30).map(p => `<button class="mm" type="button" data-act="go" data-to="#photo/${p.id}">${ph(p.id)}<b>${esc(p.title || '제목 없음')}</b><small>${fmtDate(p.takenAt)}</small></button>`).join('')}</div>` : ''}`;
+/* ── 공유 공개: '공개' 폴더와 '공유' 폴더로 나눠 보여 줘요 ── */
+/* 사진마다 누구에게 공개·공유했는지 모아요: pid → { pub: [...], shr: [...] } */
+function pubLog() {
+  const m = new Map();
+  const add = (pid, k, e) => { if (!m.has(pid)) m.set(pid, { pub: [], shr: [] }); m.get(pid)[k].push(e); };
+  st.photos.forEach(p => {
+    if (!p.pubCloud) return;
+    if (p.pubTo && p.pubTo.length) p.pubTo.forEach(f => add(p.id, 'pub', { name: f.name || '친구', sub: '앱 친구 · 이 사람만 볼 수 있어요', at: f.at || p.pubAt || 0, cloud: true, uid: f.uid }));
+    else add(p.id, 'pub', { name: '예전 방식으로 공개한 것', sub: '지금은 아무에게도 보이지 않아요. 취소한 뒤 볼 사람을 골라 다시 공개해 주세요', at: p.pubAt || 0, cloud: true, legacy: true });
+  });
+  st.shares.forEach(s => {
+    if (s.incoming) return;
+    s.photoIds.forEach(pid => { if (!st.photos.has(pid)) return;
+      s.groupIds.forEach(gid => { const g = st.groups.get(gid); if (g) add(pid, s.type === 'public' ? 'pub' : 'shr', { name: g.name, sub: g.kind === 'person' ? '연락처 친구' : '가족실·모임', at: s.at, sid: s.id, gid }); }); });
+  });
+  return m;
+}
+const PUBK = { open: { k: 'pub', name: '공개', icon: 'eye', what: '보기만 허용' }, share: { k: 'shr', name: '공유', icon: 'users-three', what: '가져가기 허용' } };
+function pubList(kind) {
+  const k = PUBK[kind].k, out = [];
+  pubLog().forEach((v, pid) => { if (v[k].length) out.push({ pid, to: v[k], at: Math.max(...v[k].map(e => e.at || 0)) }); });
+  return out.sort((a, b) => b.at - a.at);
+}
+function vPub(kind) {
+  if (!PUBK[kind]) kind = '';
+  const lists = { open: pubList('open'), share: pubList('share') };
+  if (!kind) {
+    const tile = k => `<button class="fold" type="button" data-act="go" data-to="#pub/${k}">${ph(lists[k][0] && lists[k][0].pid)}<p>${icoPlain(PUBK[k].icon, 's')}${PUBK[k].name}</p><small>${lists[k].length}장 · ${PUBK[k].what}</small></button>`;
+    return `<section class="view">${header('공유 공개', { back: '#me' })}
+      <p class="note" style="margin:0 18px 12px">공개한 사진과 공유한 사진이 따로 모여 있어요. 사진을 누르면 누구에게 했는지 볼 수 있어요.</p>
+      <div class="folders">${tile('open')}${tile('share')}</div></section>${dock()}`;
   }
-  return `<section class="view">${header('공유 공개', { back: '#me' })}
-    <p class="note" style="margin:0 18px 12px">사진 화면에서 ‘공개’를 누르면 친구들이 내 보관소에서 볼 수 있어요. 공개를 취소하려면 사진을 눌러 ‘공개 취소’를 고르세요.</p>
-    ${grid}</section>${dock()}`;
+  const L = lists[kind], P = PUBK[kind];
+  const grid = L.length ? `<div class="mgrid">${L.map(x => { const p = st.photos.get(x.pid);
+    return `<button class="mm" type="button" data-act="pubInfo" data-id="${x.pid}" data-k="${kind}">${ph(x.pid)}<b>${esc(p.title || '제목 없음')}</b><small class="to">${icoPlain(P.icon, 's')}${esc(x.to.map(e => e.name).join(', '))}</small></button>`; }).join('')}</div>`
+    : emptyCard(`아직 ${P.name}한 사진이 없어요`, `사진 화면에서 ‘${P.name}’를 누르면 여기에 모여요.`);
+  /* 다른 기기에서 내 보관소에 공개한 것 (이 휴대폰에는 사진이 없음) */
+  let more = '';
+  if (kind === 'open' && signedIn()) {
+    if (!st.myMem) { st.myMem = { loading: true, list: [] }; Cloud.memories(CS().user.uid).then(l => { st.myMem = { list: l }; if (location.hash.startsWith('#pub')) render(); }).catch(e => { st.myMem = { list: [], err: Cloud.errText(e) }; if (location.hash.startsWith('#pub')) render(); }); }
+    const far = (st.myMem.list || []).filter(m => !st.photos.has(m.pid));
+    if (far.length) more = `<div class="row"><h2>다른 기기에서 공개한 기억 <small>${far.length}개 · 내 보관소</small></h2></div>${memGrid(far, false)}`;
+  }
+  return `<section class="view">${header(`${P.name} 폴더`, { back: '#pub', sub: `${L.length}장 · ${P.what}` })}
+    <p class="note" style="margin:0 18px 12px">사진을 누르면 누구에게 ${P.name}했는지, 언제 했는지 보여요. 거기서 취소할 수도 있어요.</p>
+    ${grid}${more}</section>${dock()}`;
+}
+/* 사진을 누르면: 누구에게 공개·공유했는지 주석 */
+async function pubInfo(pid, kind) {
+  const p = st.photos.get(pid); if (!p) return;
+  const P = PUBK[kind] || PUBK.open, to = (pubLog().get(pid) || { pub: [], shr: [] })[P.k];
+  const s = sheet(`<div class="pinfo">${ph(pid)}<div><h2>${esc(p.title || '제목 없음')}</h2><p class="d">${fmtDate(p.takenAt)}</p></div></div>
+    <h3 class="pto">${icoPlain(P.icon, 's')}${P.name}한 곳 <small>${to.length}곳 · ${P.what}</small></h3>
+    <div class="list">${to.map((e, i) => `<div class="li">${icon(e.cloud ? 'planet' : 'user-circle')}<span class="f">${esc(e.name)}<small>${esc(e.sub)}${e.at ? ' · ' + fmtDate(e.at) : ''}</small></span><button class="chip" type="button" data-i="${i}">취소</button></div>`).join('') || '<p class="note">없어요</p>'}</div>
+    <div class="btns" style="padding:0"><button class="btn" type="button" data-x="0">닫기</button><button class="btn gold" type="button" data-x="1">사진 보기</button></div>`);
+  s.el.querySelector('[data-x="0"]').addEventListener('click', () => s.close(null));
+  s.el.querySelector('[data-x="1"]').addEventListener('click', () => { s.close(null); go('#photo/' + pid); });
+  s.el.querySelectorAll('[data-i]').forEach(b => b.addEventListener('click', async () => {
+    const e = to[+b.dataset.i];
+    if (!await confirmBox(e.legacy ? '예전 공개를 취소할까요?' : `${e.name}에게 한 ${P.name}를 취소할까요?`, e.cloud && !e.legacy ? `${e.name} 님의 화면에서 이 사진이 사라져요.` : '', `${P.name} 취소`)) return;
+    s.close(null);
+    try { await unshareOne(pid, e); toast(`${e.name} ${P.name}를 취소했어요`); } catch (err) { toast('취소하지 못했어요: ' + Cloud.errText(err), 4000); }
+    render();
+  }));
+}
+async function unshareOne(pid, e) {
+  const p = st.photos.get(pid);
+  if (e.cloud) {
+    if (!signedIn()) throw new Error('먼저 로그인해 주세요');
+    const rest = (p.pubTo || []).filter(f => f.uid !== e.uid);
+    if (e.legacy || !rest.length) { await Cloud.unpublish(pid); p.pubCloud = false; p.pubTo = []; }
+    else { await Cloud.setMemTo(pid, rest.map(f => f.uid)); p.pubTo = rest; }
+    await savePhoto(p); st.myMem = null; return;
+  }
+  const sh = st.shares.find(x => x.id === e.sid); if (!sh) return;
+  if (sh.groupIds.length > 1) {   /* 여러 곳에 함께 보낸 기록: 이 곳만 떼어 내고, 이 곳에 남은 사진은 따로 기록 */
+    sh.groupIds = sh.groupIds.filter(g => g !== e.gid);
+    const rest = sh.photoIds.filter(x => x !== pid);
+    if (rest.length) { const n = { ...sh, id: uid(), groupIds: [e.gid], photoIds: rest }; st.shares.push(n); await DB.put('shares', n); }
+  } else sh.photoIds = sh.photoIds.filter(x => x !== pid);
+  if (!sh.photoIds.length || !sh.groupIds.length) { st.shares = st.shares.filter(x => x !== sh); await DB.del('shares', sh.id); }
+  else await DB.put('shares', sh);
+  st.shares.sort((a, b) => b.at - a.at);
 }
 function memGrid(list, mine) {
   if (!list.length) return '';
@@ -392,19 +459,23 @@ async function memoryImage(id) {
     throw new Error('사진이 너무 커요');
   } finally { URL.revokeObjectURL(url); }
 }
-async function publishToArchive(ids) {
+/* who: [{uid,name}] 고른 앱 친구. 이미 공개한 사진이면 볼 사람만 더해요 */
+async function publishToArchive(ids, who) {
   if (!signedIn()) { toast('먼저 테스트 서버에 로그인해 주세요'); go('#me'); return; }
-  let ok = 0;
+  let ok = 0; const now = Date.now();
   for (const id of ids) {
     const p = st.photos.get(id); if (!p) continue;
+    const to = [...(p.pubTo || [])];
+    who.forEach(w => { if (!to.some(x => x.uid === w.uid)) to.push({ ...w, at: now }); });
     try {
       const m = await memoryImage(id);
-      await Cloud.publish({ pid: id, title: p.title || '', content: p.content || '', takenAt: p.takenAt || null, region: p.region || '', band: p.band, ...m });
-      p.pubCloud = true; await savePhoto(p); ok++;
+      await Cloud.publish({ pid: id, title: p.title || '', content: p.content || '', takenAt: p.takenAt || null, region: p.region || '', band: p.band, ...m }, to.map(x => x.uid));
+      p.pubCloud = true; p.pubTo = to; p.pubAt = now; await savePhoto(p); ok++;
     } catch (e) { toast('공개하지 못했어요: ' + Cloud.errText(e), 4000); }
   }
   st.myMem = null;
-  if (ok) toast(`${ok}장을 내 보관소에 공개했어요. 친구들이 볼 수 있어요`, 3200);
+  const names = who.map(w => w.name || '친구');
+  if (ok) toast(`${names.slice(0, 2).join(', ')}${names.length > 2 ? ` 외 ${names.length - 2}명` : ''}에게 ${ok}장을 공개했어요. 고른 사람만 볼 수 있어요`, 3600);
   render();
 }
 
@@ -505,10 +576,11 @@ Object.assign(ACT, {
   chatWith: el => { if (!st.users[el.dataset.uid] && el.dataset.name) st.users[el.dataset.uid] = { u: { uid: el.dataset.uid, name: el.dataset.name }, mem: [], partial: true }; go('#chat/' + el.dataset.uid); },
   userReload: el => { delete st.users[el.dataset.uid]; render(); },
   showMem: el => showMem(el.dataset.id),
+  pubInfo: el => pubInfo(el.dataset.id, el.dataset.k),
   unpub: async el => {
     const p = st.photos.get(el.dataset.id); if (!p) return;
     if (!await confirmBox('공개를 취소할까요?', '친구들의 화면에서 이 사진이 사라져요.', '공개 취소')) return;
-    try { if (signedIn()) await Cloud.unpublish(p.id); p.pubCloud = false; await savePhoto(p); st.myMem = null; toast('공개를 취소했어요'); render(); }
+    try { if (signedIn()) await Cloud.unpublish(p.id); p.pubCloud = false; p.pubTo = []; await savePhoto(p); st.myMem = null; toast('공개를 취소했어요'); render(); }
     catch (e) { toast('취소하지 못했어요: ' + Cloud.errText(e), 4000); }
   },
   /* 초대 링크: 받은 사람이 열면 내 보관소가 바로 열려요 */

@@ -30,7 +30,7 @@
       const [x, y] = at(t, off), rad = band * (.18 + r() * .55);
       const core = Math.exp(-Math.pow((t - L * .18) / (L * .32), 2));       /* 은하 중심부는 더 밝고 따뜻하게 */
       const col = core > .55 && r() < .6 ? tints[2] : tints[Math.floor(r() * tints.length)];
-      const a = (.016 + r() * .022) * (.7 + core * .55);  /* 띠가 보이되 눈부시지 않을 만큼 (참고 시안 정도) */
+      const a = (.013 + r() * .017) * (1 - core * .5);  /* 가운데가 겹쳐 밝아지지 않게 중심부는 오히려 옅게 (눈부심 방지) */
       const g = c.createRadialGradient(x, y, 0, x, y, rad);
       g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(1, `rgba(${col},0)`);
       c.fillStyle = g; c.fillRect(x - rad, y - rad, rad * 2, rad * 2);
@@ -39,9 +39,15 @@
     for (let i = 0; i < 2200; i++) {
       const t = (r() * 2 - 1) * L, off = gauss(r) * band * .3;
       const [x, y] = at(t, off), s = r() < .96 ? .35 + r() * .55 : .9 + r() * .7;
-      c.fillStyle = `rgba(230,236,255,${.12 + r() * .38})`;
+      c.fillStyle = `rgba(230,236,255,${(.1 + r() * .32) * (1 - Math.exp(-Math.pow((t - L * .18) / (L * .32), 2)) * .4)})`;
       c.beginPath(); c.arc(x, y, s, 0, 7); c.fill();
     }
+    /* 2-1) 띠 한가운데에 어두운 막을 한 겹 덮어 눈부심을 줄임 */
+    c.globalCompositeOperation = 'source-over';
+    { const [mx, my] = at(L * .18, 0), mr = band * 1.6;
+      const g = c.createRadialGradient(mx, my, 0, mx, my, mr);
+      g.addColorStop(0, 'rgba(6,10,30,.42)'); g.addColorStop(.55, 'rgba(6,10,30,.2)'); g.addColorStop(1, 'rgba(6,10,30,0)');
+      c.fillStyle = g; c.fillRect(mx - mr, my - mr, mr * 2, mr * 2); }
     /* 3) 어두운 먼지 띠 (띠 한가운데를 따라 갈라지는 무늬) */
     c.globalCompositeOperation = 'source-over';
     for (let i = 0; i < 70; i++) {

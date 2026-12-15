@@ -16,12 +16,7 @@ function render() {
   let html;
   if (!s.birthY) html = vOnboard();
   else switch (r) {
-    case 'home': {
-      const vb = visibleBands();
-      let band = a !== undefined && a !== '' ? +a : (vb.includes(curBand()) ? curBand() : vb[vb.length - 1]);
-      if (band === undefined || isNaN(band)) band = curBand();
-      html = vHome(band); break;
-    }
+    case 'home': html = vHome(); break;
     case 'band': html = vBandAll(a === 'all' ? 'all' : +a); break;
     case 'f': html = vFolder(a); break;
     case 'all': html = vAll(); break;
@@ -32,7 +27,13 @@ function render() {
     case 'edit': html = vEdit(a); break;
     case 'community': html = vCommunity(); if (st.comTab === 'media' && ytKey() && !st.yt[st.ytTab]) loadYT(st.ytTab); break;
     case 'map': html = vMap(); break;
-    case 'me': html = vMe(); break;
+    case 'me': {
+      const vb = visibleBands();
+      let band = a !== undefined && a !== '' ? +a : (vb.includes(curBand()) ? curBand() : vb[vb.length - 1]);
+      if (band === undefined || isNaN(band)) band = curBand();
+      html = vMe(band); break;
+    }
+    case 'pub': html = vPub(); break;
     case 'profile': html = vProfile(); break;
     case 'u': html = vUser(a); break;
     case 'chat': html = vChat(a); break;
@@ -42,7 +43,7 @@ function render() {
       html = vGroup(a); break;
     }
     case 'settings': html = vSettings(); break;
-    default: html = vHome(curBand());
+    default: html = vHome();
   }
   app.innerHTML = html;
   hydrate(app);
@@ -52,8 +53,12 @@ function render() {
 }
 function afterRender(r, a) {
   socialAfter(r, a);
-  if (r === 'settings') showUsage();
+  if (r === 'settings') { showUsage(); showVersion(); }
   if (!S.get().birthY) previewBands();
+}
+/* 설정 › 만든 재료: 지금 쓰는 앱 판 (앱 파일 보관함 이름에서) */
+async function showVersion() {
+  try { const k = (await caches.keys()).find(x => /^chueok-v\d+$/.test(x)); const el = app.querySelector('[data-ver]'); if (k && el) el.textContent = '(' + k.replace('chueok-', '') + ')'; } catch (e) {}
 }
 /* 저장 공간: 사진(원본·화면용·목록용)과 앱 파일·AI 모델을 나눠 보여 줍니다 */
 async function showUsage() {
@@ -187,7 +192,7 @@ const ACT = {
       const ok = await confirmBox(`${bandLabel(next)} 버튼을 만들까요?`, `아직 ${bandKo(next)}가 아니에요. 미리 만들어 두면 그 나이가 됐을 때 찍은 사진이 여기로 들어와요.${hiddenOnes.length ? ` (숨긴 나이대 ${hiddenOnes.map(bandLabel).join(', ')}는 설정에서 다시 보이게 할 수 있어요)` : ''}`, '만들기');
       if (!ok) return;
     }
-    ensureBand(next); toast(`${bandLabel(next)} 버튼을 만들었어요`); go('#home/' + next);
+    ensureBand(next); toast(`${bandLabel(next)} 버튼을 만들었어요`); go('#me/' + next);
   },
   voice: el => {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -418,16 +423,16 @@ async function folderMenu(id) {
   if (k === 'public' || k === 'share') { if (!ps.length) return toast('폴더에 사진이 없어요'); sharePhotos(ps.map(p => p.id), k === 'share' ? 'share' : 'public', f.name); }
   if (k === 'del') {
     if (!await confirmBox(`‘${f.name}’ 폴더를 지울까요?`, `${childFolders(id).length ? '하위 폴더도 함께 지워져요. ' : ''}사진은 지워지지 않고 나이대 All 폴더에 남아요.`, '폴더 지우기', true)) return;
-    await deleteFolder(id); toast('폴더를 지웠어요'); go('#home/' + f.band);
+    await deleteFolder(id); toast('폴더를 지웠어요'); go('#me/' + f.band);
   }
 }
 async function bandMenu(b) {
   const k = await listPick(`${bandLabel(b)} · ${bandRange(b)}`, `${photosOfBand(b).length}장`, [{ k: 'open', label: '이 나이대 보기', icon: 'arrow-right' }, { k: 'hide', label: '버튼 숨기기', small: '사진은 그대로, All 탭엔 보여요 · 설정에서 다시 보이기', icon: 'eye-slash' }]);
-  if (k === 'open') go('#home/' + b);
+  if (k === 'open') go('#me/' + b);
   if (k === 'hide') {
     const s = S.get(); if (visibleBands().length <= 1) return toast('나이대 버튼을 하나는 남겨 주세요');
     S.set({ hidden: [...s.hidden, b] }); toast(`${bandLabel(b)} 버튼을 숨겼어요 (설정에서 다시 보이기)`);
-    go('#home/' + visibleBands().slice(-1)[0]);
+    go('#me/' + visibleBands().slice(-1)[0]);
   }
 }
 async function groupMenu(id) {
@@ -892,7 +897,19 @@ if (navigator.getInstalledRelatedApps) navigator.getInstalledRelatedApps().then(
   render();
   installFromLink();
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    /* 새 판이 올라오면: 앱으로 돌아올 때마다 확인하고, 새 판이 자리 잡으면 화면을 새로 불러와요
+       (홈 화면 앱은 껐다 켜지 않고 뒤에 두었다 다시 열면 옛 화면이 그대로 남아 있었어요) */
+    const hadSW = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register('sw.js').then(reg => {
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+    }).catch(() => {});
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadSW || reloaded) return;
+      const a = document.activeElement;
+      if (a && /INPUT|TEXTAREA/.test(a.tagName)) return;   /* 글을 쓰는 중이면 다음에 열 때 */
+      reloaded = true; location.reload();
+    });
   }
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
 })();

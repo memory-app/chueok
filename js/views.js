@@ -7,7 +7,7 @@ const header = (title, opt = {}) => `<header class="hd">
   <h1 class="gt">${title}${opt.sub ? `<span class="sub">${opt.sub}</span>` : ''}</h1>${opt.right || ''}</header>`;
 
 const agesBar = active => `<nav class="ages" aria-label="나이대">
-  <div class="rail">${visibleBands().map(b => `<button class="age${active === b ? ' on' : ''}" type="button" data-act="go" data-to="#home/${b}" data-lp="band:${b}" aria-label="${bandKo(b)}">${bandLabel(b)}</button>`).join('')}</div>
+  <div class="rail">${visibleBands().map(b => `<button class="age${active === b ? ' on' : ''}" type="button" data-act="go" data-to="#me/${b}" data-lp="band:${b}" aria-label="${bandKo(b)}">${bandLabel(b)}</button>`).join('')}</div>
   <div class="fix"><button class="age${active === 'all' ? ' on' : ''}" type="button" data-act="go" data-to="#all" aria-label="모든 나이대">All</button>
   <button class="age plus" type="button" data-act="addBand" aria-label="나이대 추가">${icon('plus')}</button></div></nav>`;
 
@@ -18,7 +18,7 @@ const searchBox = (v = '') => `<form class="search" data-form="search" role="sea
 /* 아래 메뉴 5칸: 홈 · 아카이빙 맵 · (가운데) 가져오기 · 커뮤니티 · 내 보관소 */
 const TABS = [['home', 'house', '홈', '#home'], ['map', 'map-trifold', '아카이빙 맵', '#map'], ['import', 'plus', '가져오기', '#import'],
   ['community', 'users-three', '커뮤니티', '#community'], ['me', 'user-circle', '내 보관소', '#me']];
-const tabOf = r => ({ home: 'home', band: 'home', f: 'home', all: 'home', allf: 'home', search: 'home', photo: 'home', map: 'map', community: 'community', group: 'community', u: 'community', chat: 'community', me: 'me', profile: 'me' })[r] || 'home';
+const tabOf = r => ({ home: 'home', band: 'me', f: 'me', all: 'me', allf: 'me', search: 'home', photo: 'me', pub: 'me', settings: 'me', map: 'map', community: 'community', group: 'community', u: 'community', chat: 'community', me: 'me', profile: 'me' })[r] || 'home';
 const dock = () => {
   const cur = tabOf((location.hash || '#home').slice(1).split('/')[0]), badge = unseenTotal() + (st.cloud ? st.cloud.unread || 0 : 0);
   return `<nav class="tabbar" aria-label="메뉴">${TABS.map(([k, ic, label, to]) => k === 'import'
@@ -67,7 +67,7 @@ function todayCard() {
   const y = today().getFullYear();
   const cap = p => { const n = y - new Date(p.takenAt).getFullYear(); return kind === 'day' ? `${n}년 전 오늘` : kind === 'near' ? `${n}년 전 이맘때` : fmtDate(p.takenAt); };
   return `<div class="frame today">${FRAME_CN}
-    <div class="lbl">${icoPlain('sparkle', 's', 'ph-fill')}${kind === 'any' ? '다시 보는 추억' : '오늘의 추억'}${icoPlain('sparkle', 's', 'ph-fill')}</div>
+    <div class="lbl">${icoPlain('sparkle', 's', 'ph-fill')}${kind === 'any' ? '지난 추억' : '오늘의 추억'}${icoPlain('sparkle', 's', 'ph-fill')}</div>
     <div class="slides" data-slides>${list.map(p => `<button class="slide" type="button" data-act="go" data-to="#photo/${p.id}">
       <img data-full="${p.id}" alt=""${imgStyle(p)}><span class="ov"><b>${cap(p)}${p.region ? ' · ' + esc(p.region) : ''}</b>${esc(p.title || '')}${p.title ? ' · ' : ''}${bandKo(p.band)}</span></button>`).join('')}</div>
     ${list.length > 1 ? `<div class="dots">${list.map((_, i) => `<i${i ? '' : ' class="on"'}></i>`).join('')}</div>` : ''}</div>`;
@@ -99,8 +99,15 @@ function vOnboard() {
   </form></section>`;
 }
 
-/* ── 홈: 나이대 탭 ── */
-function vHome(b) {
+/* ── 홈: 검색 · 오늘의 추억 · 다시보는 추억 앨범 ── */
+function vHome() {
+  return `<section class="view">${homeHeader()}
+  ${searchBox()}${todayCard()}
+  ${albumSection()}</section>${dock()}`;
+}
+
+/* 내 보관소 아래쪽: 나이대 · 카테고리 · 00대의 기록(폴더) — 예전 홈에 있던 것 */
+function archiveSection(b) {
   const tops = topFolders(b), all = photosOfBand(b);
   const tiles = all.length || tops.length ? `<div class="folders">
     <button class="fold" type="button" data-act="go" data-to="#band/${b}">${ph(all[0]?.id)}<p>All</p><small>${all.length}장 · 날짜순</small></button>
@@ -109,12 +116,10 @@ function vHome(b) {
     : emptyCard(`아직 ${bandKo(b)}의 사진이 없어요`, `${bandRange(b)}에 찍은 사진을 가져오면 날짜를 보고 여기로 모아요.`, `<button class="btn gold" type="button" data-act="go" data-to="#import" style="margin:0 auto">${icoPlain('images', '', 'ph-duotone')}사진 가져오기</button>`);
   const cat = st.homeCat && all.some(p => p.category === st.homeCat) ? st.homeCat : '';
   const inCat = cat ? all.filter(p => p.category === cat) : [];
-  return `<section class="view">${homeHeader()}
-  ${searchBox()}${agesBar(b)}${catRow(all, cat)}
-  ${todayCard()}${statLine()}
+  return `${agesBar(b)}${catRow(all, cat)}${statLine()}
   ${cat ? `<div class="row"><h2>${bandKo(b)} · ${esc(cat)} <small>${inCat.length}장</small></h2><button class="chip" type="button" data-act="homeCat" data-c="">전체 보기</button></div>${photoGrid(inCat, false)}`
     : `<div class="row"><h2>${bandKo(b)}의 기록 <small>${all.length}장</small></h2><button class="chip goldf" type="button" data-act="newFolder" data-band="${b}">${icoPlain('plus', 's')}폴더 추가</button></div>
-  ${tiles}`}</section>${dock()}`;
+  ${tiles}`}`;
 }
 
 /* ── 나이대 All 폴더 / 모든 사진 ── */
@@ -148,7 +153,7 @@ function vBandAll(b) {
     <button class="btn gold" type="button" data-act="selAuto">${icoPlain('magic-wand', '', 'ph-duotone')}자동 분류</button>
     <button class="btn" type="button" data-act="selFolder">${icon('folder-simple-plus')}폴더로</button>
     <button class="btn" type="button" data-act="selSend">${icon('paper-plane-tilt')}보내기</button></div>`;
-  return `<section class="view">${header(title, { back: isAll ? '#all' : '#home/' + b, right: `<span class="chip">${list.length}장</span>` })}
+  return `<section class="view">${header(title, { back: isAll ? '#all' : '#me/' + b, right: `<span class="chip">${list.length}장</span>` })}
     ${top}${!isAll && !selecting ? '<p class="note" style="margin-top:-4px">‘분류’를 누르고 사진을 고른 뒤 자동 분류하거나 폴더로 보낼 수 있어요.</p>' : ''}${body}</section>${selecting ? selDock : dock()}`;
 }
 
@@ -174,7 +179,7 @@ function vFolder(id) {
     ${subs.map(s => `<button class="chip${s.id === f.id ? ' on' : ''}" type="button" data-act="go" data-to="#f/${s.id}" data-lp="folder:${s.id}">${esc(s.name)} ${photosIn(s.id).length}</button>`).join('')}
     <button class="chip" type="button" data-act="newSub" data-id="${top.id}">${icoPlain('plus', 's', 'ph')}하위 폴더</button></div>`;
   const title = `${bandLabel(f.band)} › ${f.parentId ? esc(top.name) + ' › ' : ''}${esc(f.name)}`;
-  return `<section class="view">${header(title, { back: '#home/' + f.band, right: `<button class="ib" type="button" data-act="folderMenu" data-id="${f.id}" aria-label="폴더 메뉴">${icon('dots-three-outline')}</button>` })}
+  return `<section class="view">${header(title, { back: '#me/' + f.band, right: `<button class="ib" type="button" data-act="folderMenu" data-id="${f.id}" aria-label="폴더 메뉴">${icon('dots-three-outline')}</button>` })}
     ${bgmBar(f.musicId, 'folder', f.id)}${chips}
     ${list.length ? list.map(p => memCard(p, f.id)).join('') : emptyCard('이 폴더에 사진이 없어요', '사진을 꾹 눌러 ‘복사’나 ‘이동’으로 넣을 수 있어요.<br>복사해도 사진은 1장 그대로예요.')}</section>${dock()}`;
 }
@@ -242,7 +247,7 @@ function vImport() {
       ${d.folders.length ? `<div class="res">만들어지거나 채워진 폴더<br>${d.folders.map(([n, c]) => `<b>${esc(n)}</b> ${c}장`).join(', ')}</div>` : '<p class="note">자동 분류를 끄고 가져와서 각 나이대의 All 폴더에만 들어갔어요.</p>'}
       ${d.noDate ? `<p class="note">${icon('calendar-x', 's')} 촬영 날짜가 없는 사진 ${d.noDate}장은 파일 날짜로 나이대를 정했어요. 사진을 열어 ‘나이대 바꾸기’로 고칠 수 있어요.</p>` : ''}
       ${d.aiFail ? '<p class="note">AI 모델을 불러오지 못해 날짜·위치로만 정리했어요. 인터넷 연결 후 각 나이대 All 폴더의 ‘분류’로 다시 할 수 있어요.</p>' : ''}
-      <div class="btns"><button class="btn" type="button" data-act="impReset">더 가져오기</button><button class="btn gold" type="button" data-act="go" data-to="#home/${d.goBand}">보러 가기</button></div></section>`;
+      <div class="btns"><button class="btn" type="button" data-act="impReset">더 가져오기</button><button class="btn gold" type="button" data-act="go" data-to="#me/${d.goBand}">보러 가기</button></div></section>`;
   }
   const n = im.files.length;
   const pick = `<label class="btn ${n ? '' : 'gold '}full" style="cursor:pointer">${icoPlain('images', '', 'ph-duotone')}${n ? '다시 고르기' : '갤러리에서 사진 고르기'}
@@ -388,6 +393,7 @@ function vSettings() {
   const dots = ['#e7a6a0', '#7fb0ff', '#6fd6ab', '#b9a2ff', '#ff9e70'];
   return `<section class="view nodock">${header('설정', { back: '#home' })}
     <div class="set"><h3>나</h3>
+      <button class="sr srbtn" type="button" data-act="go" data-to="#profile"><span class="av sm">${avatarIn(myProfile())}</span><span class="f">프로필 설정<small>사진 · 닉네임 · 상태 메시지 · 내 보관소 보이기</small></span>${icon('caret-right')}</button>
       <form class="sr" data-form="birth"><span class="f">생년월<small>나이대 계산 기준</small></span>
         <div class="field" style="flex:none;width:92px"><select name="y" aria-label="태어난 해">${Array.from({ length: y - 1929 }, (_, i) => y - i).map(v => `<option${v === s.birthY ? ' selected' : ''}>${v}</option>`).join('')}</select></div>
         <div class="field" style="flex:none;width:72px"><select name="m" aria-label="태어난 달">${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}"${i + 1 === s.birthM ? ' selected' : ''}>${i + 1}월</option>`).join('')}</select></div>
@@ -412,7 +418,7 @@ function vSettings() {
       ${!Cloud.configured() ? '<p class="note" style="margin:0 14px 12px">아직 연결되지 않았어요. 배포하는 사람이 js/config.js 에 Firebase 설정을 넣으면 켜져요 (서버_설정_안내.md).</p>'
         : !Cloud.state.ready ? '<p class="note" style="margin:0 14px 12px">연결하는 중…</p>'
         : Cloud.state.user ? `<div class="sr"><span class="f">${Cloud.state.user.anon ? '테스트 계정' : esc(Cloud.state.user.email || '구글 계정')}<small>친구 코드 ${esc((Cloud.state.me && Cloud.state.me.code) || '')} · ${esc((Cloud.state.me && Cloud.state.me.name) || '')}</small></span><button class="chip" type="button" data-act="cloudOut">로그아웃</button></div>`
-        : `<div class="sr"><span class="f">로그인 안 됨<small>로그인하면 친구 등록·대화를 써 볼 수 있어요</small></span><button class="chip goldf" type="button" data-act="cloudGoogle">구글</button><button class="chip" type="button" data-act="cloudGuest">테스트 계정</button></div>`}
+        : `<div class="sr"><span class="f">로그인 안 됨<small>로그인하면 친구 등록·대화를 써 볼 수 있어요</small></span><button class="chip goldf" type="button" data-act="cloudGoogle">구글 로그인</button></div>`}
       ${Cloud.state.error ? `<p class="note" style="margin:0 14px 12px;color:var(--warn)">${esc(Cloud.state.error)}</p>` : ''}</div>
     <div class="set"><h3>앱 설치</h3>
       <div class="sr"><span class="f">홈 화면에 앱 아이콘 만들기<small>${isStandalone() ? '이미 앱으로 열려 있어요' : isInstalled() ? '설치했어요. 홈 화면의 은하수 아이콘으로 열어 주세요' : '누르면 설치하거나, 휴대폰에 맞는 방법을 알려 줘요'}</small></span>
@@ -426,7 +432,7 @@ function vSettings() {
       <p class="note" style="margin:0 14px 12px">웹앱은 갤러리 사진을 나중에 다시 열 수 없어서, 가져올 때 앱 안에 고화질 보관본 한 부(긴 변 ${PhotoIO.HI_EDGE}, 1장 약 1MB)를 둬요. 폴더에 넣거나 복사해도 사진은 늘지 않아요. 원본 그대로가 필요한 사진은 사진 화면의 ‘원본 넣기’로 따로 넣을 수 있어요.</p>
       <p class="note" style="margin:0 14px 12px">사진은 서버로 보내지 않고 이 브라우저 안에만 저장돼요. 브라우저 데이터를 지우면 사진도 지워지니, 원본은 갤러리에 남겨 두세요.</p></div>
     <div class="set"><h3>만든 재료</h3>
-      <p class="note" style="margin:0 14px 12px">테스트 버전 0.1 · 아이콘 Phosphor Icons (MIT) · 사진 인식 TensorFlow.js (Apache 2.0) · 글꼴 Pretendard, Gowun Batang, Noto Sans KR (OFL)</p></div>
+      <p class="note" style="margin:0 14px 12px">테스트 버전 0.1 <span data-ver></span> · 아이콘 Phosphor Icons (MIT) · 사진 인식 TensorFlow.js (Apache 2.0) · 글꼴 Pretendard, Gowun Batang, Noto Sans KR (OFL)</p></div>
   </section>`;
 }
 

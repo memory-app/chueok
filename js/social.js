@@ -35,8 +35,7 @@ function loginCard(why) {
   return `<div class="logincard"><div class="orb">${icon('planet')}</div>
     <h3>테스트 서버에 로그인</h3><p>${why || '로그인하면 친구를 등록하고, 내 보관소의 공개한 기억을 친구가 보고, 대화를 나눌 수 있어요.'}</p>
     <button class="btn gold full" type="button" data-act="cloudGoogle">${icoPlain('google-logo', '', 'ph-bold')}구글 계정으로 로그인</button>
-    <button class="btn full" type="button" data-act="cloudGuest" style="margin-top:8px">${icon('user-circle-dashed')}테스트 계정으로 시작</button>
-    <p class="note" style="margin:8px 0 0">${kakao ? '카카오톡 안에서는 구글 로그인이 막혀 있어요. ‘테스트 계정’을 쓰거나 크롬에서 열어 주세요. ' : ''}테스트 계정은 이 휴대폰에서만 유지돼요.</p></div>`;
+    ${kakao ? '<p class="note" style="margin:8px 0 0">카카오톡 안에서는 구글 로그인이 막혀 있어요. 아래 버튼으로 크롬(아이폰은 사파리)에서 열어 로그인해 주세요.</p><button class="btn full" type="button" data-act="openOutside" style="margin-top:8px">' + icon('arrow-square-out') + '바깥 브라우저로 열기</button>' : ''}</div>`;
 }
 const notConfigured = () => `<div class="logincard"><div class="orb">${icon('plugs')}</div><h3>테스트 서버가 아직 연결되지 않았어요</h3>
   <p>친구 등록·대화·공개한 기억 보기는 무료 테스트 서버(Firebase)를 연결하면 켜져요. 연결 방법은 <b>서버_설정_안내.md</b>에 있어요.</p></div>`;
@@ -78,30 +77,38 @@ function comChats() {
       ${c.last ? `<small class="when">${fmtAgo(c.last.at)}</small>` : ''}${unread ? '<span class="new"></span>' : ''}</button>`; }).join('') || '<p class="note">아직 대화가 없어요. 친구 보관소에서 ‘메시지 보내기’를 눌러 보세요.</p>'}</div>`;
 }
 
-/* ── 내 보관소 ── */
-function vMe() {
+/* ── 내 보관소: 프로필 · 숫자 · 공유 공개 · 나이대/카테고리/폴더 ── */
+function vMe(b) {
   const pf = signedIn() && CS().me ? { ...myProfile(), ...CS().me } : myProfile();
   const name = pf.name || '나';
   const n = (v, l) => `<div class="num"><b>${v}</b><small>${l}</small></div>`;
   const fol = signedIn() ? CS().following.length : '–', fer = signedIn() ? CS().followers : '–';
-  let grid;
-  if (signedIn()) {
-    if (!st.myMem) { st.myMem = { loading: true, list: [] }; Cloud.memories(CS().user.uid).then(l => { st.myMem = { list: l }; if (location.hash.startsWith('#me')) render(); }).catch(e => { st.myMem = { list: [], err: Cloud.errText(e) }; if (location.hash.startsWith('#me')) render(); }); }
-    grid = st.myMem.loading ? '<p class="note">불러오는 중…</p>' : st.myMem.err ? `<p class="note">${esc(st.myMem.err)}</p>` : memGrid(st.myMem.list, true)
-      || emptyCard('아직 공개한 기억이 없어요', '사진 화면에서 ‘공개’를 누르고 ‘내 보관소에 공개’를 고르면 친구들이 여기서 볼 수 있어요.');
-  } else {
-    const loc = photosOfBand('all').filter(p => shareInfo(p.id).pub.length);
-    grid = `${cloudOn() ? (CS().ready ? loginCard('로그인하면 친구가 내 보관소를 볼 수 있고, 친구 숫자도 여기에 보여요.') : '<p class="note">테스트 서버에 연결하는 중…</p>') : notConfigured()}
-      ${loc.length ? `<div class="row"><h2>공개 표시한 사진 <small>이 휴대폰 · 시험</small></h2></div><div class="mgrid">${loc.slice(0, 30).map(p => `<button class="mm" type="button" data-act="go" data-to="#photo/${p.id}">${ph(p.id)}<b>${esc(p.title || '제목 없음')}</b><small>${fmtDate(p.takenAt)}</small></button>`).join('')}</div>` : ''}`;
-  }
   return `<section class="view">${header('내 보관소', { right: `<button class="ib" type="button" data-act="go" data-to="#settings" aria-label="설정">${icon('gear-six')}</button>` })}
     <div class="pfhead">${constellationBg()}${bigAvatar(pf)}
       <h2 class="pfname">${esc(name)}의 기억보관소</h2><p class="pfst">${esc(pf.status || '상태 메시지를 적어 보세요')}</p></div>
     <div class="nums">${n(st.photos.size, '보관한 기억')}${n(fol, '내가 등록한 친구')}${n(fer, '나를 등록한 친구')}</div>
-    <div class="row2"><button class="btn gold" type="button" data-act="go" data-to="#profile">${icoPlain('pencil-simple', '', 'ph-bold')}프로필 설정</button>
+    <div class="row2"><button class="btn gold" type="button" data-act="go" data-to="#pub">${icoPlain('globe-hemisphere-east', '', 'ph-bold')}공유 공개</button>
       <button class="btn" type="button" data-act="inviteFriend">${icon('share-network')}내 보관소 알리기</button></div>
-    ${signedIn() ? `<div class="row"><h2>공개한 기억 <small>${st.myMem && st.myMem.list ? st.myMem.list.length + '개' : ''}</small></h2></div>` : ''}${grid}
+    ${archiveSection(b)}
   </section>${dock()}`;
+}
+
+/* ── 공유 공개: 친구에게 공개한 기억 (예전 내 보관소 아래에 있던 것) ── */
+function vPub() {
+  let grid;
+  if (signedIn()) {
+    if (!st.myMem) { st.myMem = { loading: true, list: [] }; Cloud.memories(CS().user.uid).then(l => { st.myMem = { list: l }; if (location.hash.startsWith('#pub')) render(); }).catch(e => { st.myMem = { list: [], err: Cloud.errText(e) }; if (location.hash.startsWith('#pub')) render(); }); }
+    grid = `<div class="row"><h2>공개한 기억 <small>${st.myMem && st.myMem.list ? st.myMem.list.length + '개' : ''}</small></h2></div>
+      ${st.myMem.loading ? '<p class="note">불러오는 중…</p>' : st.myMem.err ? `<p class="note">${esc(st.myMem.err)}</p>` : memGrid(st.myMem.list, true)
+      || emptyCard('아직 공개한 기억이 없어요', '사진 화면에서 ‘공개’를 누르고 ‘내 보관소에 공개’를 고르면 친구들이 볼 수 있어요.')}`;
+  } else {
+    const loc = photosOfBand('all').filter(p => shareInfo(p.id).pub.length);
+    grid = `${cloudOn() ? (CS().ready ? loginCard('로그인하면 공개한 기억을 친구가 볼 수 있어요.') : '<p class="note">테스트 서버에 연결하는 중…</p>') : notConfigured()}
+      ${loc.length ? `<div class="row"><h2>공개 표시한 사진 <small>이 휴대폰</small></h2></div><div class="mgrid">${loc.slice(0, 30).map(p => `<button class="mm" type="button" data-act="go" data-to="#photo/${p.id}">${ph(p.id)}<b>${esc(p.title || '제목 없음')}</b><small>${fmtDate(p.takenAt)}</small></button>`).join('')}</div>` : ''}`;
+  }
+  return `<section class="view">${header('공유 공개', { back: '#me' })}
+    <p class="note" style="margin:0 18px 12px">사진 화면에서 ‘공개’를 누르면 친구들이 내 보관소에서 볼 수 있어요. 공개를 취소하려면 사진을 눌러 ‘공개 취소’를 고르세요.</p>
+    ${grid}</section>${dock()}`;
 }
 function memGrid(list, mine) {
   if (!list.length) return '';
@@ -113,7 +120,7 @@ function memGrid(list, mine) {
 function vProfile() {
   const e = st.profEdit || (st.profEdit = { ...myProfile(), ...(signedIn() && CS().me ? { name: CS().me.name, status: CS().me.status, avatar: CS().me.avatar || myProfile().avatar, visible: CS().me.visible !== false } : {}) });
   const cam = `<label class="cam" aria-label="사진 고르기"><input type="file" accept="image/*" hidden data-avatar></label>`;  /* 사진기 그림은 테두리에 있어요 */
-  return `<section class="view nodock">${header('프로필 설정', { back: '#me' })}
+  return `<section class="view nodock">${header('프로필 설정', { back: '#settings' })}
     <div class="pfedit">${bigAvatar(e, { gems: true, ribbon: true, camera: cam })}
       <p class="note" style="margin:6px 0 0;text-align:center">사진기 버튼을 눌러 사진을 고르세요${e.avatar ? ` · <button class="lnk" type="button" data-act="avatarDel">사진 빼기</button>` : ''}</p></div>
     <form class="pform" data-form="prof">
@@ -321,7 +328,7 @@ async function publishToArchive(ids) {
 let pendingRender = false;
 function cloudRefresh() {
   const r = (location.hash || '#home').slice(1).split('/')[0];
-  if (['community', 'me', 'u', 'settings'].includes(r)) {
+  if (['community', 'me', 'pub', 'u', 'settings'].includes(r)) {
     const a = document.activeElement;
     if (a && app.contains(a) && /INPUT|TEXTAREA/.test(a.tagName)) { if (!pendingRender) { pendingRender = true; a.addEventListener('blur', () => { pendingRender = false; render(); }, { once: true }); } return; }
     render();
@@ -354,7 +361,6 @@ Object.assign(ACT, {
   findFriend: () => { st.comTab = 'friends'; go('#community'); setTimeout(() => app.querySelector('[data-form=ffind] input')?.focus(), 80); },
   ffClear: () => { st.ffind = null; render(); },
   cloudGoogle: async () => { try { await Cloud.signInGoogle(); toast('로그인했어요'); } catch (e) { toast('로그인하지 못했어요: ' + Cloud.errText(e), 4500); } },
-  cloudGuest: async () => { try { await Cloud.signInGuest(); toast('테스트 계정으로 시작했어요. 프로필 설정에서 닉네임을 정해 주세요', 3500); } catch (e) { toast('시작하지 못했어요: ' + Cloud.errText(e), 4500); } },
   cloudOut: async () => { if (!await confirmBox('로그아웃할까요?', CS().user && CS().user.anon ? '테스트 계정은 로그아웃하면 다시 들어올 수 없어요. 친구 목록과 공개한 기억도 다시 볼 수 없어요.' : '이 휴대폰의 사진은 그대로예요.', '로그아웃', !!(CS().user && CS().user.anon))) return; await Cloud.signOut(); toast('로그아웃했어요'); },
   follow: async el => {
     try { await Cloud.follow({ uid: el.dataset.uid, name: el.dataset.name }); toast(`${el.dataset.name || '친구'} 님을 친구로 등록했어요`);
@@ -398,7 +404,13 @@ Object.assign(ACT, {
   },
   pfVis: () => { st.profEdit.visible = st.profEdit.visible === false; render(); },
   avatarDel: () => { st.profEdit.avatar = ''; render(); },
-  pfCancel: () => { st.profEdit = null; back('#me'); }
+  pfCancel: () => { st.profEdit = null; back('#settings'); },
+  /* 카카오톡 안 → 크롬(안드로이드)·사파리(아이폰)로 지금 화면 열기 */
+  openOutside: () => {
+    const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua), here = location.href.split('#')[0].replace(/[?&]install=1/, '');
+    location.href = ios ? 'kakaotalk://web/openExternal?url=' + encodeURIComponent(here)
+      : `intent://${location.host}${location.pathname}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(here)};end`;
+  }
 });
 Object.assign(FORM, {
   ffind: async f => {

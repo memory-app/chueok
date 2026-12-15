@@ -1,8 +1,8 @@
 /* 앱 화면 파일을 기억해 두어 빨리 열리게 합니다. 사진은 IndexedDB에 따로 저장돼요. */
-const CACHE = 'chueok-v14';
+const CACHE = 'chueok-v15';
 /* 글꼴·아이콘·AI 모델 보관함 (이름이 바뀌지 않아야 앱을 고쳐도 AI 모델을 다시 받지 않아요) */
 const EXT = 'chueok-ext-2';
-const SHELL = ['./', 'index.html', 'css/app.css', 'js/config.js', 'js/sky.js', 'js/db.js', 'js/photo.js', 'js/ai.js', 'js/core.js', 'js/views.js', 'js/cloud.js', 'js/actions.js', 'js/social.js',
+const SHELL = ['./', 'index.html', 'css/app.css', 'js/config.js', 'js/sky.js', 'js/db.js', 'js/photo.js', 'js/ai.js', 'js/core.js', 'js/views.js', 'js/cloud.js', 'js/actions.js', 'js/social.js', 'js/albums.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'img/ring-gems.webp', 'img/ring-stars.webp'];
 
 self.addEventListener('install', e => {

@@ -26,6 +26,8 @@ window.Cloud = (() => {
         db = F.getFirestore(app);
         try { await F.getRedirectResult(auth); } catch (e) { /* 리다이렉트 로그인이 아니었으면 무시 */ }
         F.onAuthStateChanged(auth, async u => {
+          /* 예전 '테스트 계정'(익명)은 더 쓰지 않아요: 남아 있으면 로그아웃 → 구글 로그인 화면 */
+          if (u && u.isAnonymous) { try { await F.signOut(auth); } catch (e) {} return; }
           state.user = u ? { uid: u.uid, anon: u.isAnonymous, email: u.email || '', name: u.displayName || '' } : null;
           state.me = null; state.following = []; state.followers = 0; state.followerList = []; state.chats = []; state.unread = 0;
           if (unsubFollow) { unsubFollow(); unsubFollow = null; }

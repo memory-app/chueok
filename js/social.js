@@ -10,83 +10,10 @@ st.myMem = null;        /* 내가 공개한 기억 (서버) */
 st.mapView = '';        /* 'world' | 'korea' ('' = 사진 위치에 맞춰 자동) */
 st.mapBand = 'all';
 
-/* ── 금색 별자리 테두리 (SVG, 시안 Q_내프로필 화면 구조) ──
-   바깥부터: 굵은 금 이중 테두리 → 남색 띠 안의 별자리(빛나는 점·선) → [보석 고리] → 사진
-   gems: 보석 고리 + 리본 + UA 무늬 (프로필 설정) / 아니면 별자리 고리만 (내 보관소·친구 보관소) */
-const f1 = v => v.toFixed(1);
-const polar = (r, deg) => [100 + Math.cos(deg * Math.PI / 180) * r, 100 + Math.sin(deg * Math.PI / 180) * r];
-function ringSVG({ gems = false } = {}) {
-  const rnd = seeded(gems ? 77 : 31);
-  const inR = gems ? 79 : 80;                   /* 별자리 띠 안쪽 경계 */
-  let s = `<svg class="ring" viewBox="0 0 200 200" aria-hidden="true"><defs>
-    <radialGradient id="rgIn" cx="50%" cy="45%" r="55%"><stop offset="0" stop-color="#1d2c63"/><stop offset="1" stop-color="#0a1232"/></radialGradient>
-    <radialGradient id="rgDot"><stop offset="0" stop-color="#fff6d6"/><stop offset=".35" stop-color="#ffd98a" stop-opacity=".75"/><stop offset="1" stop-color="#ffcf6e" stop-opacity="0"/></radialGradient></defs>`;
-  /* 바탕: 띠와 안쪽 하늘 */
-  s += `<circle cx="100" cy="100" r="93" fill="#0b1434"/><circle cx="100" cy="100" r="${inR}" fill="url(#rgIn)"/>`;
-  /* 안쪽 금가루 (사진이 없을 때 보이는 밤하늘) */
-  for (let i = 0; i < 70; i++) {
-    const t = rnd(), a = -40 + (rnd() - .5) * 70, r = 8 + t * 52, [x, y] = polar(r * (gems ? .9 : 1), a + (rnd() - .5) * 40);
-    s += `<circle cx="${f1(x)}" cy="${f1(y)}" r="${f1(.25 + rnd() * .7)}" fill="#ffe2a0" opacity="${(.25 + rnd() * .6).toFixed(2)}"/>`;
-  }
-  /* 별자리: 띠 안에서 바깥·안쪽을 오가며 잇는 선 + 빛나는 점 */
-  const lo = inR + 3, hi = 89.5, N = gems ? 30 : 26, pts = [];
-  for (let i = 0; i < N; i++) {
-    const a = i / N * 360 - 90 + (rnd() - .5) * 5;
-    const r = (i % 3 === 0 ? hi : i % 3 === 1 ? lo : (lo + hi) / 2) + (rnd() - .5) * 1.6;
-    pts.push(polar(r, a));
-  }
-  const ptsS = pts.map(p => p.map(f1).join(',')).join(' ');
-  s += `<polygon points="${ptsS}" fill="none" stroke="#f3d48e" stroke-width=".55" opacity=".8"/>`;
-  /* 몇 군데는 이웃을 건너 잇는 가지 */
-  for (let i = 1; i < N; i += 5) s += `<line x1="${f1(pts[i][0])}" y1="${f1(pts[i][1])}" x2="${f1(pts[(i + 2) % N][0])}" y2="${f1(pts[(i + 2) % N][1])}" stroke="#f3d48e" stroke-width=".45" opacity=".55"/>`;
-  pts.forEach((p, i) => {
-    const big = i % 4 === 0;
-    s += `<circle cx="${f1(p[0])}" cy="${f1(p[1])}" r="${big ? 3.4 : 2.3}" fill="url(#rgDot)"/><circle cx="${f1(p[0])}" cy="${f1(p[1])}" r="${big ? .95 : .65}" fill="#fffaf0"/>`;
-  });
-  /* 굵은 금 이중 테두리 (바깥) + 띠 안쪽 금선 */
-  s += `<circle cx="100" cy="100" r="95.2" fill="none" stroke="url(#gmGold)" stroke-width="3.2"/>
-    <circle cx="100" cy="100" r="91.6" fill="none" stroke="url(#gmGold)" stroke-width=".8" opacity=".9"/>
-    <circle cx="100" cy="100" r="${inR + .6}" fill="none" stroke="url(#gmGold)" stroke-width="${gems ? 1 : 1.6}"/>`;
-  if (!gems) {
-    /* 사진과 테두리 사이 남색 틈 + 사진 둘레 가는 금선 */
-    s += `<circle cx="100" cy="100" r="74.6" fill="none" stroke="url(#gmGold)" stroke-width=".9" opacity=".85"/>`;
-    return s + '</svg>';
-  }
-  /* 보석 고리: 금 띠 + 위·좌·우 큰 보석과 장식, 나머지는 작은 보석 촘촘히 */
-  s += `<circle cx="100" cy="100" r="72.5" fill="none" stroke="url(#gmGold)" stroke-width="12.5"/>
-    <circle cx="100" cy="100" r="78.6" fill="none" stroke="#7a5418" stroke-width=".6" opacity=".7"/>
-    <circle cx="100" cy="100" r="66.4" fill="none" stroke="#7a5418" stroke-width=".6" opacity=".7"/>`;
-  const big = [-90, 180, 0], skip = a => big.some(b => Math.abs(((a - b + 540) % 360) - 180) < 9) || (a > 47 && a < 133);
-  for (let i = 0; i < 52; i++) {
-    const a = i / 52 * 360 - 90; if (skip((a + 360) % 360 > 180 ? a : a)) continue;
-    const [x, y] = polar(72.5, a);
-    s += `<circle cx="${f1(x)}" cy="${f1(y)}" r="3.15" fill="#8a6220"/><circle cx="${f1(x)}" cy="${f1(y)}" r="2.55" fill="url(#gmGem)"/><circle cx="${f1(x - .8)}" cy="${f1(y - .8)}" r=".6" fill="#fff"/>`;
-  }
-  big.forEach(a => {
-    const [x, y] = polar(72.5, a), [l1x, l1y] = polar(72.5, a - 7.5), [l2x, l2y] = polar(72.5, a + 7.5);
-    /* 큰 보석 양옆의 X자 장식 */
-    [[l1x, l1y], [l2x, l2y]].forEach(([u, v]) => { s += `<path d="M${f1(u - 2.6)} ${f1(v - 2.6)}L${f1(u + 2.6)} ${f1(v + 2.6)}M${f1(u + 2.6)} ${f1(v - 2.6)}L${f1(u - 2.6)} ${f1(v + 2.6)}" stroke="#6b4813" stroke-width="1" fill="none"/>`; });
-    s += `<circle cx="${f1(x)}" cy="${f1(y)}" r="6.2" fill="url(#gmGold)" stroke="#7a5418" stroke-width=".6"/>
-      <circle cx="${f1(x)}" cy="${f1(y)}" r="4.6" fill="url(#gmGem)"/><path d="M${f1(x - 2.6)} ${f1(y)}L${f1(x)} ${f1(y - 2.6)}L${f1(x + 2.6)} ${f1(y)}L${f1(x)} ${f1(y + 2.6)}Z" fill="none" stroke="#fff" stroke-width=".45" opacity=".8"/>`;
-  });
-  /* 아래쪽 UA 무늬 (별자리 띠 안) */
-  s += `<text x="100" y="91.5" transform="translate(0 97)" text-anchor="middle" font-size="9" font-weight="700" fill="url(#gmGold)" font-family="Gowun Batang,serif" letter-spacing="-.5">UA</text>
-    <path d="M88 186c-4-3-9-3-12 0 3-1 6 0 7 2M112 186c4-3 9-3 12 0-3-1-6 0-7 2" stroke="url(#gmGold)" stroke-width=".9" fill="none"/>`;
-  return s + '</svg>';
-}
-/* 사진 위에 얹는 리본 (보석 고리 안쪽 아래) */
-function ribbonSVG() {
-  const A = 126, B = 54, ro = 74, ri = 61, rt = 64.6;
-  const [ax, ay] = polar(ro, A), [bx, by] = polar(ro, B), [cx, cy] = polar(ri, B), [dx, dy] = polar(ri, A);
-  const [tx1, ty1] = polar(rt, A - 2), [tx2, ty2] = polar(rt, B + 2);
-  /* 리본 끝의 접힌 꼬리 */
-  const tail = (deg, dir) => { const [p, q] = polar(ro + 1, deg), [u, v] = polar(ri - 1, deg), [m, n] = polar((ro + ri) / 2, deg + dir * 7);
-    return `<path d="M${f1(p)} ${f1(q)}L${f1(m)} ${f1(n)}L${f1(u)} ${f1(v)}Z" fill="#a8792c" stroke="#6b4813" stroke-width=".5"/>`; };
-  return `<svg class="ring top" viewBox="0 0 200 200" aria-hidden="true">${tail(A, 1)}${tail(B, -1)}
-    <path d="M${f1(ax)} ${f1(ay)}A${ro} ${ro} 0 0 0 ${f1(bx)} ${f1(by)}L${f1(cx)} ${f1(cy)}A${ri} ${ri} 0 0 1 ${f1(dx)} ${f1(dy)}Z" fill="url(#gmGold)" stroke="#6b4813" stroke-width=".7"/>
-    <path id="rbn" d="M${f1(tx1)} ${f1(ty1)}A${rt} ${rt} 0 0 0 ${f1(tx2)} ${f1(ty2)}" fill="none"/>
-    <text font-size="6.6" font-family="Gowun Batang,serif" fill="#3a2709" letter-spacing=".3" dy="2.3"><textPath href="#rbn" startOffset="50%" text-anchor="middle">Unforgettable Archive</textPath></text></svg>`;
-}
+/* ── 프로필 테두리 (그림: img/ring-gems.webp · img/ring-stars.webp, 원본 프로필테두리_1·2를 다듬은 것) ──
+   사진은 테두리 그림 아래에 깔고, 테두리 가운데 구멍으로 보이게 해요.
+   gems: 보석 고리 + 리본 + 사진기 (프로필 설정) / 아니면 별자리 고리만 (내 보관소·친구 보관소) */
+const ringImg = gems => `<img class="ringimg" src="img/ring-${gems ? 'gems' : 'stars'}.webp" alt="" aria-hidden="true" draggable="false">`;
 const sparkle = (x, y, k) => `<path d="M${x} ${y - k * 2.2}Q${x + k * .3} ${y - k * .3} ${x + k * 2.2} ${y}Q${x + k * .3} ${y + k * .3} ${x} ${y + k * 2.2}Q${x - k * .3} ${y + k * .3} ${x - k * 2.2} ${y}Q${x - k * .3} ${y - k * .3} ${x} ${y - k * 2.2}z" fill="#fff3cf" opacity=".95"/>`;
 function seeded(seed) { return () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; }
 
@@ -100,7 +27,7 @@ function constellationBg() {
     <rect width="390" height="230" fill="url(#cbgGlow)"/>${dots}${line(L)}${line(Rr)}
     ${sparkle(120, 40, 3.2)}${sparkle(270, 30, 2.6)}${sparkle(30, 190, 2.4)}${sparkle(364, 196, 3)}${sparkle(150, 200, 1.8)}${sparkle(250, 186, 2.2)}</svg>`;
 }
-const bigAvatar = (pf, opt = {}) => `<div class="pfring${opt.gems ? ' gems' : ''}">${ringSVG(opt)}<span class="pfimg">${avatarIn(pf)}</span>${opt.gems ? ribbonSVG() : ''}${opt.camera || ''}</div>`;
+const bigAvatar = (pf, opt = {}) => `<div class="pfring${opt.gems ? ' gems' : ''}"><span class="pfimg">${avatarIn(pf)}</span>${ringImg(!!opt.gems)}${opt.camera || ''}</div>`;
 
 /* ── 커뮤니티 · 친구 탭 ── */
 function loginCard(why) {
@@ -182,7 +109,7 @@ function memGrid(list, mine) {
 /* ── 프로필 설정 ── */
 function vProfile() {
   const e = st.profEdit || (st.profEdit = { ...myProfile(), ...(signedIn() && CS().me ? { name: CS().me.name, status: CS().me.status, avatar: CS().me.avatar || myProfile().avatar, visible: CS().me.visible !== false } : {}) });
-  const cam = `<label class="cam" aria-label="사진 고르기">${icoPlain('camera', '', 'ph-fill')}<input type="file" accept="image/*" hidden data-avatar></label>`;
+  const cam = `<label class="cam" aria-label="사진 고르기"><input type="file" accept="image/*" hidden data-avatar></label>`;  /* 사진기 그림은 테두리에 있어요 */
   return `<section class="view nodock">${header('프로필 설정', { back: '#me' })}
     <div class="pfedit">${bigAvatar(e, { gems: true, ribbon: true, camera: cam })}
       <p class="note" style="margin:6px 0 0;text-align:center">사진기 버튼을 눌러 사진을 고르세요${e.avatar ? ` · <button class="lnk" type="button" data-act="avatarDel">사진 빼기</button>` : ''}</p></div>

@@ -279,6 +279,7 @@ function osmLayer() {
 }
 async function drawArchiveMap() {
   const box = app.querySelector('[data-map]'); if (!box) return;
+  if (typeof gmOn === 'function' && gmOn()) return drawGoogleMap(box);
   try { await loadLeaflet(); } catch (e) { const l = box.querySelector('[data-maploading]'); if (l) l.textContent = '지도를 불러오지 못했어요. 인터넷 연결을 확인해 주세요'; return; }
   if (!box.isConnected) return;
   box.querySelector('[data-maploading]')?.remove();
@@ -302,6 +303,7 @@ async function drawArchiveMap() {
     cl.addLayer(mk); byId.set(p.id, mk);
   });
   m.addLayer(cl);
+  st.mapCtl = { focus: pts => { const bd = L.latLngBounds(pts); if (bd.getNorthEast().distanceTo(bd.getSouthWest()) < 50) m.setView(bd.getCenter(), 17); else m.fitBounds(bd, { padding: [40, 40], maxZoom: 17 }); } };
   /* 다녀온 순서 점선 */
   const places = mapPlaces(band);
   if (places.length > 1) L.polyline(places.map(p => [p.lat, p.lng]), { color: '#f6dca2', weight: 2, dashArray: '6 6', opacity: .85, interactive: false }).addTo(m);
@@ -317,6 +319,7 @@ async function drawArchiveMap() {
 
 /* 장소 고르기 창: 주소·장소 이름 검색(오픈스트리트맵 무료 검색) 또는 지도를 눌러 직접 찍기 */
 async function pickPlace(title, init) {
+  if (typeof gmOn === 'function' && gmOn()) return pickPlaceGoogle(title, init);
   try { await loadLeaflet(); } catch (e) { return null; }
   const s = sheet(`<h2>${esc(title)}</h2>
     <form class="psearch" data-psearch><div class="field"><input type="search" placeholder="주소나 장소 이름 (예: 해운대 해수욕장)" aria-label="주소나 장소 이름" enterkeyhint="search"></div><button class="btn gold" type="submit">찾기</button></form>
@@ -466,10 +469,8 @@ Object.assign(ACT, {
   mapFocus: el => {
     const nm = el.dataset.name, band = st.mapBand;
     const pts = [...st.photos.values()].filter(p => p.lat != null && (band === 'all' || p.band === band) && (p.region || '이름 없는 곳') === nm).map(p => [p.lat, p.lng]);
-    if (!pts.length || !st.leaf) return;
-    const bd = L.latLngBounds(pts);
-    if (bd.getNorthEast().distanceTo(bd.getSouthWest()) < 50) st.leaf.setView(bd.getCenter(), 17);
-    else st.leaf.fitBounds(bd, { padding: [40, 40], maxZoom: 17 });
+    if (!pts.length || !st.mapCtl) return;
+    st.mapCtl.focus(pts);
     app.querySelector('[data-map]').scrollIntoView({ behavior: 'smooth', block: 'center' });
   },
   mapPhoto: el => { st.mapFocus = { pid: el.dataset.id }; st.mapView = ''; st.mapBand = 'all'; go('#map'); },

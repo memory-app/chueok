@@ -1034,10 +1034,12 @@ async function placeForPhotos(ps, label) {
   }
   const p0 = target.find(p => p.lat != null);
   const pos = await pickPlace(`‘${label}’ 찍은 곳 정하기`, p0 ? { lat: p0.lat, lng: p0.lng, name: p0.placeName || p0.region } : null);
-  if (pos === null && typeof L === 'undefined') return placeByRegion(target);   /* 지도를 못 불러오면 지역 목록으로 */
+  if (pos === null && typeof L === 'undefined' && !(typeof gmOn === 'function' && gmOn())) return placeByRegion(target);   /* 지도를 못 불러오면 지역 목록으로 */
   if (!pos) return;
   const reg = AI.region(pos.lat, pos.lng);
-  for (const p of target) { p.lat = pos.lat; p.lng = pos.lng; p.placeName = pos.name || ''; p.region = pos.name || (reg ? reg.name : '') || p.region; p.geoManual = true; await savePhoto(p); }
+  /* 구글 검색으로 고른 곳은 장소 번호(placeId)도 저장해, 좌표·이름을 30일 안에 다시 받아 새로 고쳐요 (구글 약관) */
+  for (const p of target) { p.lat = pos.lat; p.lng = pos.lng; p.placeName = pos.name || ''; p.region = pos.name || (reg ? reg.name : '') || p.region; p.geoManual = true;
+    p.placeId = pos.placeId || ''; p.geoAt = Date.now(); await savePhoto(p); }
   toast(`${target.length}장의 찍은 곳을 ${pos.name ? `‘${pos.name}’으로 ` : ''}정했어요. 아카이빙 맵에 핀이 꽂혀요`, 3200); render();
 }
 async function placeByRegion(target) {

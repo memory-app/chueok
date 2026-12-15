@@ -560,3 +560,9 @@ i.i{filter:drop-shadow(0 0 3px rgb(var(--g)/.35))}
 /* 주소록 진단 기록 */
 .clog{max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:8px 10px;background:rgba(0,0,0,.2)}
 .clog p{margin:0 0 6px;font-size:13px;line-height:1.4}.clog small{color:var(--mute);margin-right:6px}
+/* 구글 지도 말풍선 */
+.gm-style .gm-style-iw-c{background:#101a3c!important;border:1px solid rgba(227,189,114,.4);padding:0!important}
+.gm-style .gm-style-iw-d{overflow:auto!important;padding:10px!important}
+.gm-style .gm-style-iw-tc::after{background:#101a3c!important}
+.gm-style .gm-ui-hover-effect span{background-color:#f0cf86!important}
+.gm-style .mph,.gm-style .mcl{position:relative}

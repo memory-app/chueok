@@ -95,7 +95,7 @@ function catRow(list, cur, band) {
   const order = c => { const i = CATS.findIndex(x => x[0] === c); return i < 0 ? 99 : i; };
   const cats = [...m.entries()].sort((a, b) => b[1] - a[1] || order(a[0]) - order(b[0]));
   if (!cats.length) return '';
-  return `<div class="cats">${[['', list.length], ...cats].map(([c, n]) => `<button class="cat${cur === c ? ' on' : ''}" type="button" data-act="homeCat" data-c="${esc(c)}">
+  return `<div class="cats">${[['', list.length], ...cats].map(([c, n]) => `<button class="cat${cur === c ? ' on' : ''}" type="button" data-act="homeCat" data-c="${esc(c)}"${c && band != null && band !== 'all' ? ` data-lp="cat:${band}:${encodeURIComponent(c)}"` : ''}>
     <span class="ic">${icon(c ? catIcon(c) : 'squares-four')}</span>${esc(c || '전체')}<small>${n}</small></button>`).join('')}
     ${band != null && band !== 'all' ? `<button class="cat edit" type="button" data-act="catEdit" data-band="${band}"><span class="ic">${icon('pencil-simple')}</span>편집<small>지우기</small></button>` : ''}</div>`;
 }
@@ -313,21 +313,21 @@ function vImport() {
       <div class="cbtns"><button class="btn gold big" type="button" data-act="go" data-to="${df ? '#f/' + df.id : '#me/' + d.goBand}">${icoPlain(df ? 'folder-open' : 'images', '', 'ph-bold')}${df ? `‘${esc(df.name)}’ 폴더 보기` : '보러 가기'}</button>
         <button class="btn" type="button" data-act="impReset">더 가져오기</button></div></div>
       ${!df && d.folders.length ? `<div class="res">만들어지거나 채워진 폴더<br>${d.folders.map(([n, c]) => `<b>${esc(n)}</b> ${c}장`).join(', ')}</div>` : ''}
-      <p class="note">${icon('map-pin', 's')} 위치 정보가 있는 사진 <b>${d.geo || 0}장</b> / ${d.count}장${d.count && !d.geo ? ` · 위치가 없어 아카이빙 맵에 핀이 꽂히지 않아요. 안드로이드의 <b>갤러리 고르기 창은 위치 정보를 지우고</b> 보내요. 다음엔 <b>‘파일에서 고르기’</b>로 고르면 위치가 남을 수 있어요. 지금 가져온 사진은 폴더 메뉴(⋯)의 ‘장소 정하기’로 정할 수 있어요.` : ''}</p>
+      <p class="note">${icon('map-pin', 's')} 위치 정보가 있는 사진 <b>${d.geo || 0}장</b> / ${d.count}장${d.count && !d.geo ? ` · 위치가 없어 아카이빙 맵에 핀이 꽂히지 않아요. 안드로이드 휴대폰은 웹앱에 사진을 줄 때 <b>위치 정보를 지우고</b> 보내요. 위치까지 가져오려면 컴퓨터 브라우저에서 가져오세요. 지금 가져온 사진은 폴더 메뉴(⋯)의 ‘장소 정하기’로 정할 수 있어요.` : ''}</p>
       ${d.noDate ? `<p class="note">${icon('calendar-x', 's')} 촬영 날짜가 없는 사진 ${d.noDate}장은 파일 날짜로 나이대를 정했어요. 사진을 열어 ‘나이대 바꾸기’로 고칠 수 있어요.</p>` : ''}
       ${d.aiFail ? '<p class="note">AI 모델을 불러오지 못해 날짜·위치로만 정리했어요. 인터넷 연결 후 각 나이대 All 폴더의 ‘분류’로 다시 할 수 있어요.</p>' : ''}</section>`;
   }
   const n = im.files.length, dis = im.running ? ' disabled' : '';
   const pick = `<div class="pickrow"><label class="btn ${n ? '' : 'gold '}" style="cursor:pointer">${icoPlain('images', '', 'ph-duotone')}${n ? '다시 고르기' : '갤러리에서 고르기'}
       <input type="file" accept="image/*" multiple hidden data-pick="photos"${dis}></label>
-    <label class="btn" style="cursor:pointer">${icoPlain('folder-open', '', 'ph-duotone')}파일에서 고르기<small>위치 정보 유지</small>
+    <label class="btn" style="cursor:pointer">${icoPlain('folder-open', '', 'ph-duotone')}파일에서 고르기<small>내 파일 · 다운로드 폴더</small>
       <input type="file" multiple hidden data-pick="photos"${dis}></label></div>`;
   return `<section class="view nodock">${header(tf ? `‘${esc(tf.name)}’에 가져오기` : '가져오기', { back: tf ? '#f/' + tf.id : '#home', right: n ? `<span class="chip">${n}장 선택</span>` : '' })}
     ${n ? `<div class="thumbs">${im.urls.slice(0, 7).map(u => `<div class="t"><img src="${u}" alt=""></div>`).join('')}${n > 7 ? `<div class="t more">+${n - 7}</div>` : ''}</div>` : ''}
     <div style="padding:0 16px 10px">${pick}</div>
     ${n ? `<div class="cbtns" style="padding:4px 16px 14px"><button class="btn gold big" type="button" data-act="impRun"${dis}>${im.running ? '가져오는 중…' : `${icoPlain('download-simple', '', 'ph-bold')}${n}장 ${tf ? `‘${esc(tf.name)}’에 ` : ''}가져오기`}</button></div>` : ''}
     ${im.running || im.status ? `<p class="note" data-imp-status>${esc(im.status)}</p><div class="bar"><i data-imp-bar style="width:${im.prog}%"></i></div>` : ''}
-    ${n ? '' : '<p class="note">갤러리에서 고르면 빠르지만 안드로이드는 사진의 위치 정보를 지우고 보내요. 아카이빙 맵에 핀이 꽂히게 하려면 ‘파일에서 고르기’ → 내장 메모리 › DCIM › Camera 에서 고르세요.</p>'}
+    ${n ? '' : '<p class="note">안드로이드 휴대폰은 웹앱에 사진을 줄 때 <b>위치 정보를 지우고</b> 보내요. 위치까지 가져오려면 사진을 <b>컴퓨터</b>로 옮겨 컴퓨터 브라우저에서 가져오세요. 휴대폰에서 가져온 사진은 ‘장소 정하기’로 찍은 곳을 정할 수 있어요.</p>'}
     <button class="opt" type="button" data-act="impTarget"${dis}><span>넣을 폴더<small>${tf ? `‘${esc(folderPathText(tf.id))}’ 폴더에 넣어요` : '자동 분류 (사진 내용·장소를 보고 폴더를 골라요)'}</small></span><span class="chip${tf ? ' goldf' : ''}">${tf ? esc(tf.name) : '자동'}</span></button>
     ${tf ? '' : `<button class="opt" type="button" data-act="impOpt" data-k="autoCls"${dis}><span>폴더 자동 분류<small>사진 내용·장소를 보고 폴더를 만들어 넣어요 (무료 AI, 휴대폰 안에서 처리)</small></span><i class="tg" role="switch" aria-checked="${im.autoCls}"></i></button>`}
     <button class="opt" type="button" data-act="impOpt" data-k="autoTxt"${dis}><span>제목·내용 자동 생성<small>날짜·장소·사진 속 낱말로 문장을 만들어요</small></span><i class="tg" role="switch" aria-checked="${im.autoTxt}"></i></button>
@@ -464,7 +464,7 @@ function vSettings() {
   const dots = ['#e7a6a0', '#7fb0ff', '#6fd6ab', '#b9a2ff', '#ff9e70'];
   return `<section class="view nodock">${header('설정', { back: '#home' })}
     <div class="set"><h3>나</h3>
-      <button class="sr srbtn" type="button" data-act="go" data-to="#profile"><span class="av sm">${avatarIn(myProfile())}</span><span class="f">프로필 설정<small>사진 · 닉네임 · 상태 메시지 · 내 보관소 보이기</small></span>${icon('caret-right')}</button>
+      <button class="sr srbtn" type="button" data-act="go" data-to="#profile"><span class="av sm">${avatarIn(myProfile())}</span><span class="f">프로필 설정<small>사진 · 닉네임 · 상태 메시지 · 내 보관소 보이기</small></span></button>
       <form class="sr" data-form="birth"><span class="f">생년월<small>나이대 계산 기준</small></span>
         <div class="field" style="flex:none;width:92px"><select name="y" aria-label="태어난 해">${Array.from({ length: y - 1929 }, (_, i) => y - i).map(v => `<option${v === s.birthY ? ' selected' : ''}>${v}</option>`).join('')}</select></div>
         <div class="field" style="flex:none;width:72px"><select name="m" aria-label="태어난 달">${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}"${i + 1 === s.birthM ? ' selected' : ''}>${i + 1}월</option>`).join('')}</select></div>
@@ -490,6 +490,7 @@ function vSettings() {
         : !Cloud.state.ready ? '<p class="note" style="margin:0 14px 12px">연결하는 중…</p>'
         : Cloud.state.user ? `<div class="sr"><span class="f">${Cloud.state.user.anon ? '테스트 계정' : esc(Cloud.state.user.email || '구글 계정')}<small>친구 코드 ${esc((Cloud.state.me && Cloud.state.me.code) || '')} · ${esc((Cloud.state.me && Cloud.state.me.name) || '')}</small></span><button class="chip" type="button" data-act="cloudOut">로그아웃</button></div>`
         : `<div class="sr"><span class="f">로그인 안 됨<small>로그인하면 친구 등록·대화를 써 볼 수 있어요</small></span><button class="chip goldf" type="button" data-act="cloudGoogle">구글 로그인</button></div>`}
+      <div class="sr"><span class="f">주소록 진단<small>주소록에서 친구가 안 들어갈 때, 어디서 멈췄는지 기록을 봐요</small></span><button class="chip" type="button" data-act="contactDiag">기록 보기</button></div>
       ${Cloud.state.error ? `<p class="note" style="margin:0 14px 12px;color:var(--warn)">${esc(Cloud.state.error)}</p>` : ''}</div>
     <div class="set"><h3>앱 설치</h3>
       <div class="sr"><span class="f">홈 화면에 앱 아이콘 만들기<small>${isStandalone() ? '이미 앱으로 열려 있어요' : isInstalled() ? '설치했어요. 홈 화면의 은하수 아이콘으로 열어 주세요' : '누르면 설치하거나, 휴대폰에 맞는 방법을 알려 줘요'}</small></span>

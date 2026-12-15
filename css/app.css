@@ -552,3 +552,11 @@ i.i{filter:drop-shadow(0 0 3px rgb(var(--g)/.35))}
 .psearch{display:flex;gap:8px;margin:0 0 8px}.psearch .field{flex:1;margin:0}.psearch .btn{flex:none;padding:0 16px}
 .presults{max-height:180px;overflow:auto;margin-bottom:8px}
 .cat.edit{opacity:.85;border-style:dashed}
+/* 설정 › 프로필 설정: 줄 전체가 버튼 */
+.sr.srbtn{width:calc(100% - 20px);margin:4px 10px 8px;border:1px solid rgb(var(--g)/.55);border-radius:16px;padding:12px 14px;
+  background:linear-gradient(160deg,rgb(var(--g)/.16),rgba(10,16,40,.55));box-shadow:0 2px 10px rgba(0,0,0,.25),inset 0 1px 0 rgba(255,255,255,.08)}
+.sr.srbtn .f{font-weight:700;color:var(--gold2)}
+.sr.srbtn:active{transform:scale(.985);background:rgb(var(--g)/.22)}
+/* 주소록 진단 기록 */
+.clog{max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:8px 10px;background:rgba(0,0,0,.2)}
+.clog p{margin:0 0 6px;font-size:13px;line-height:1.4}.clog small{color:var(--mute);margin-right:6px}

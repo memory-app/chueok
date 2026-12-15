@@ -239,7 +239,7 @@ function vGeo() {
     <div class="row"><h2>${icon('map-pin', 's')} 위치가 있는 사진 <small>${yes.length}장</small></h2></div>
     ${yes.length ? photoGrid(yes, false) : '<p class="note" style="margin:0 18px 14px">아직 없어요.</p>'}
     <div class="row"><h2>위치가 없는 사진 <small>${no.length}장</small></h2>${no.length ? `<button class="chip goldf" type="button" data-act="placeMany">${icoPlain('map-pin', 's')}한꺼번에 장소 정하기</button>` : ''}</div>
-    ${no.length ? `<p class="note" style="margin:0 18px 10px">안드로이드의 <b>갤러리 고르기 창은 사진의 위치 정보를 지우고</b> 보내요. 그래서 위치 태그를 켜고 찍었어도 여기에 들어올 수 있어요.<br>· 사진을 눌러 <b>‘위치 없음 · 장소 정하기’</b>로 한 장씩, 또는 위 버튼으로 여러 장을 한꺼번에 정해요.<br>· 다음에 가져올 때는 가져오기 화면의 <b>‘파일에서 고르기’</b>를 쓰면 위치가 남을 수 있어요.</p>${photoGrid(no, false)}` : ''}
+    ${no.length ? `<p class="note" style="margin:0 18px 10px">안드로이드의 <b>갤러리 고르기 창은 사진의 위치 정보를 지우고</b> 보내요. 그래서 위치 태그를 켜고 찍었어도 여기에 들어올 수 있어요.<br>· 사진을 눌러 <b>‘위치 없음 · 장소 정하기’</b>로 한 장씩, 또는 위 버튼으로 여러 장을 한꺼번에 정해요.<br>· 위치까지 가져오려면 사진을 컴퓨터로 옮겨 컴퓨터 브라우저에서 가져오세요.</p>${photoGrid(no, false)}` : ''}
   </section>${dock()}`;
 }
 function vMap() {
@@ -306,7 +306,7 @@ async function drawArchiveMap() {
   const places = mapPlaces(band);
   if (places.length > 1) L.polyline(places.map(p => [p.lat, p.lng]), { color: '#f6dca2', weight: 2, dashArray: '6 6', opacity: .85, interactive: false }).addTo(m);
   const view = st.mapView || 'fit', focus = st.mapFocus; st.mapFocus = null;
-  if (focus && focus.pid && byId.has(focus.pid)) { const fp = st.photos.get(focus.pid); m.setView([fp.lat, fp.lng], 18); setTimeout(() => cl.zoomToShowLayer(byId.get(focus.pid), () => byId.get(focus.pid).openPopup()), 300); }
+  if (focus && focus.pid && byId.has(focus.pid)) { const fp = st.photos.get(focus.pid); m.setView([fp.lat, fp.lng], 18); setTimeout(() => { if (st.leaf !== m || !box.isConnected) return; try { cl.zoomToShowLayer(byId.get(focus.pid), () => byId.get(focus.pid).openPopup()); } catch (e) {} }, 300); }
   else if (focus && focus.bounds) m.fitBounds(focus.bounds, { padding: [40, 40], maxZoom: 17 });
   else if (view === 'korea') m.setView([36.2, 127.8], 6.5);
   else if (view === 'world' || !ps.length) m.setView([25, 60], 2);
@@ -443,7 +443,7 @@ Object.assign(ACT, {
     all.forEach(p => photoCats(p).forEach(c => m.set(c, (m.get(c) || 0) + 1)));
     topFolders(band).forEach(f => { if (!m.has(f.name)) m.set(f.name, 0); });
     const shown = [...m.keys()].filter(c => !catHidden(c, band)), hidden = Object.keys(hid);
-    const k = await listPick('카테고리 편집', '지울 카테고리를 고르세요. 사진은 지워지지 않아요.', [
+    const k = el.dataset.c ? 'h:' + el.dataset.c : await listPick('카테고리 편집', '지울 카테고리를 고르세요. 사진은 지워지지 않아요.', [
       ...shown.map(c => ({ k: 'h:' + c, label: c, small: `${m.get(c)}장${topFolders(band).some(f => f.name === c) ? ' · 폴더 있음' : ''}`, icon: 'minus-circle' })),
       ...hidden.map(c => ({ k: 's:' + c, label: c + ' (지운 카테고리)', small: '눌러서 다시 보이기', icon: 'arrow-counter-clockwise' }))]);
     if (!k) return;
@@ -451,9 +451,9 @@ Object.assign(ACT, {
     if (k[0] === 's') { delete S2[c]; S.set({ hiddenCats: S2 }); toast(`‘${c}’ 카테고리를 다시 보여요`); return render(); }
     const f = topFolders(band).find(x => x.name === c);
     let how = 'hide';
-    if (f) {
-      how = await listPick(`‘${c}’ 카테고리 지우기`, '', [{ k: 'hide', label: '버튼만 지우기', small: '사진·폴더는 그대로', icon: 'eye-slash' },
-        { k: 'folder', label: '폴더도 지우기', small: `폴더 속 사진 ${photosIn(f.id).length}장은 All에 그대로 남아요`, icon: 'trash' }]);
+    if (f || el.dataset.c) {
+      how = await listPick(`‘${c}’ 카테고리 지우기`, '사진은 지워지지 않아요. 지운 카테고리는 ‘편집’에서 다시 보이게 할 수 있어요.', [{ k: 'hide', label: '카테고리 버튼 지우기', small: f ? '사진·폴더는 그대로' : '사진은 그대로', icon: 'eye-slash' },
+        ...(f ? [{ k: 'folder', label: '폴더도 지우기', small: `폴더 속 사진 ${photosIn(f.id).length}장은 All에 그대로 남아요`, icon: 'trash' }] : [])]);
       if (!how) return;
       if (how === 'folder' && !await confirmBox(`‘${f.name}’ 폴더를 지울까요?`, '폴더만 지워지고 사진은 나이대 All에 그대로 남아요.', '폴더 지우기', true)) return;
     }

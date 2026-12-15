@@ -9,7 +9,7 @@ window.APP_CONFIG = {
   ytKey: '',
   /* 구글 지도: Google Cloud에서 받은 키(이 앱 주소에서만 쓰게 제한)와 지도 ID(Map ID, 자바스크립트·벡터).
      둘 다 비어 있으면 무료 오픈스트리트맵으로 보여요. */
-  gmaps: { key: '', mapId: '' },
+  gmaps: { key: 'AIzaSyBHtMgi4aJPygXC9a9Xa7wyUHtkDMR5Njg', mapId: 'dfa9e1d44a705ac87ffd2089' },   /* eunhasu-maps 프로젝트: 이 앱 주소에서만 쓰이도록 묶여 있어요 */
   /* 테스트 서버: Firebase 무료(Spark) 프로젝트 eunhasu-test */
   firebase: {
     apiKey: 'AIzaSyDZrqNou1NoWaksr2NoBZTRi649804I9to',

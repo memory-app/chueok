@@ -6,7 +6,12 @@
      지도를 눌러 직접 찍은 자리와 사진 속 위치(GPS)는 내 정보라 그대로 둬요. */
 const gmCfg = () => (window.APP_CONFIG && APP_CONFIG.gmaps) || {};
 let gmFail = false, gmP = null;
-const gmOn = () => !gmFail && !!(gmCfg().key && gmCfg().mapId);
+/* 기기마다 하루 사용량 상한: 무료 사용량 안에 머물도록 넘으면 무료 지도로 바꿔요 */
+const GM_DAY = { map: 40, search: 30 };
+const gmUse = () => { const d = new Date().toDateString(); let o = {}; try { o = JSON.parse(localStorage.getItem('gmUse') || '{}'); } catch (e) {} return o.d === d ? o : { d }; };
+const gmLeft = k => (gmUse()[k] || 0) < GM_DAY[k];
+const gmCount = k => { const o = gmUse(); o[k] = (o[k] || 0) + 1; localStorage.setItem('gmUse', JSON.stringify(o)); };
+const gmOn = () => !gmFail && !!(gmCfg().key && gmCfg().mapId) && gmLeft('map');
 function loadGoogle() {
   return gmP || (gmP = new Promise((res, rej) => {
     window.__gmReady = res;
@@ -56,6 +61,7 @@ setTimeout(async () => {
 async function drawGoogleMap(box) {
   try { await loadGoogle(); } catch (e) { const l = box.querySelector('[data-maploading]'); if (l) l.textContent = '지도를 불러오지 못했어요. 인터넷 연결을 확인해 주세요'; return; }
   if (!box.isConnected || !gmOn()) return;
+  gmCount('map');
   const band = st.mapBand, all = () => [...st.photos.values()].filter(p => p.lat != null && p.lng != null && (band === 'all' || p.band === band));
   if (await refreshPlaces(all())) {}
   const ps = all();
@@ -102,6 +108,7 @@ async function pickPlaceGoogle(title, init) {
     <div class="pmap" data-pmap></div>
     <p class="note" data-pnote style="margin:6px 0 10px">찾기로 고르거나, 지도를 눌러 찍은 곳에 핀을 꽂으세요. 핀은 끌어서 옮길 수 있어요.</p>
     <div class="btns" style="padding:0"><button class="btn" type="button" data-x="0">취소</button><button class="btn gold" type="button" data-x="1" disabled>여기로 정하기</button></div>`);
+  gmCount('map');
   const m = new google.maps.Map(s.el.querySelector('[data-pmap]'), { ...gmDark, mapId: gmCfg().mapId, center: init ? { lat: init.lat, lng: init.lng } : { lat: 36.2, lng: 127.8 }, zoom: init ? 16 : 6.5 });
   const ok = s.el.querySelector('[data-x="1"]'), note = s.el.querySelector('[data-pnote]'), res = s.el.querySelector('[data-presults]');
   let pos = null, mk = null;
@@ -118,8 +125,10 @@ async function pickPlaceGoogle(title, init) {
   m.addListener('click', e => setPos(e.latLng.lat(), e.latLng.lng(), '', ''));
   s.el.querySelector('[data-psearch]').addEventListener('submit', async e => {
     e.preventDefault(); const q = e.target.querySelector('input').value.trim(); if (!q) return;
+    if (!gmLeft('search')) { res.innerHTML = '<p class="note" style="margin:4px 0">오늘은 검색을 많이 했어요. 내일 다시 찾거나, 지금은 지도를 눌러 직접 찍어 주세요.</p>'; return; }
     res.innerHTML = '<p class="note" style="margin:4px 0">찾는 중…</p>';
     try {
+      gmCount('search');
       const { places } = await google.maps.places.Place.searchByText({ textQuery: q, fields: ['id', 'displayName', 'location', 'formattedAddress'], language: 'ko', region: 'kr', maxResultCount: 6, locationBias: m.getCenter() });
       if (!places.length) { res.innerHTML = '<p class="note" style="margin:4px 0">찾지 못했어요. 다르게 적거나 지도를 눌러 직접 찍어 주세요.</p>'; return; }
       res.innerHTML = places.map((x, i) => `<button class="li" type="button" data-i="${i}">${icon('map-pin')}<span class="f">${esc(x.displayName || '')}<small>${esc(x.formattedAddress || '')}</small></span></button>`).join('');

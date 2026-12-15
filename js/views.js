@@ -61,26 +61,29 @@ const CATS = [
   ['기타', 'dots-three-circle', ['기타']]
 ];
 const CAT_ICON = Object.fromEntries(CATS.map(([k, ic]) => [k, ic]));
-const folderCatCache = new Map();
-function folderCat(f) {
-  const key = f.id + '|' + f.name; if (folderCatCache.has(key)) return folderCatCache.get(key);
-  const n = f.name.toLowerCase().replace(/\s+/g, '');
+/* 카테고리 아이콘: 이름이 미리 정한 카테고리와 맞으면 그 아이콘 (예: ‘동호회’ → 모임 아이콘, ‘할머니댁’ → 가족 아이콘) */
+const catIconCache = new Map();
+function catIcon(name) {
+  if (catIconCache.has(name)) return catIconCache.get(name);
+  const n = name.toLowerCase().replace(/\s+/g, '');
   const hit = CATS.find(([k, , kw]) => n === k || kw.some(w => n.includes(w)));
-  const c = hit ? hit[0] : f.name; folderCatCache.set(key, c); return c;
+  const ic = hit ? hit[1] : 'folder-simple'; catIconCache.set(name, ic); return ic;
 }
-/* 사진 1장의 카테고리들: 사진 분류(AI) + 들어 있는 폴더(위 폴더 포함)의 카테고리 */
+/* 사진 1장의 카테고리들: 사진 분류(AI) + 들어 있는 폴더(위 폴더)의 이름 */
 function photoCats(p) {
   const out = new Set(); if (p.category) out.add(p.category);
-  (p.folderIds || []).forEach(fid => { let f = st.folders.get(fid), guard = 0; while (f && guard++ < 4) { out.add(folderCat(f)); f = f.parentId ? st.folders.get(f.parentId) : null; } });
+  (p.folderIds || []).forEach(fid => { let f = st.folders.get(fid), guard = 0; while (f && f.parentId && guard++ < 4) f = st.folders.get(f.parentId); if (f) out.add(f.name); });
   return out;
 }
-function catRow(list, cur) {
+/* 폴더를 만들면 (아직 비어 있어도) 그 이름으로 카테고리 버튼이 생겨요 */
+function catRow(list, cur, band) {
   const m = new Map(); list.forEach(p => photoCats(p).forEach(c => m.set(c, (m.get(c) || 0) + 1)));
+  if (band != null && band !== 'all') topFolders(band).forEach(f => { if (!m.has(f.name)) m.set(f.name, 0); });
   const order = c => { const i = CATS.findIndex(x => x[0] === c); return i < 0 ? 99 : i; };
   const cats = [...m.entries()].sort((a, b) => b[1] - a[1] || order(a[0]) - order(b[0]));
   if (!cats.length) return '';
   return `<div class="cats">${[['', list.length], ...cats].map(([c, n]) => `<button class="cat${cur === c ? ' on' : ''}" type="button" data-act="homeCat" data-c="${esc(c)}">
-    <span class="ic">${icon(c ? CAT_ICON[c] || 'folder-simple' : 'squares-four')}</span>${esc(c || '전체')}<small>${n}</small></button>`).join('')}</div>`;
+    <span class="ic">${icon(c ? catIcon(c) : 'squares-four')}</span>${esc(c || '전체')}<small>${n}</small></button>`).join('')}</div>`;
 }
 
 /* 오늘의 추억: 몇 해 전 오늘(없으면 이맘때, 그것도 없으면 지난 사진 몇 장) */
@@ -96,12 +99,12 @@ function todayMemories(band = 'all') {
   return { list: list.sort(byDateDesc).slice(0, 5), kind };
 }
 const FRAME_CN = '<svg class="cn tl"><use href="#cn"/></svg><svg class="cn tr"><use href="#cn"/></svg><svg class="cn bl"><use href="#cn"/></svg><svg class="cn br"><use href="#cn"/></svg>';
-function todayCard(band = 'all') {
+function todayCard(band = 'all', ctrl = '') {
   const { list, kind } = todayMemories(band); if (!list.length) return '';
   const y = today().getFullYear();
   const cap = p => { const n = y - new Date(p.takenAt).getFullYear(); return kind === 'day' ? `${n}년 전 오늘` : kind === 'near' ? `${n}년 전 이맘때` : fmtDate(p.takenAt); };
-  return `<div class="frame today">${FRAME_CN}
-    <div class="lbl">${icoPlain('sparkle', 's', 'ph-fill')}${kind === 'any' ? '지난 추억' : '오늘의 추억'}${icoPlain('sparkle', 's', 'ph-fill')}</div>
+  return `<div class="frame today${ctrl ? ' alb a2' : ''}">${FRAME_CN}
+    <div class="lbl">${icoPlain('sparkle', 's', 'ph-fill')}${kind === 'any' ? '지난 추억' : '오늘의 추억'}${icoPlain('sparkle', 's', 'ph-fill')}</div>${ctrl}
     <div class="slides" data-slides>${list.map(p => `<button class="slide" type="button" data-act="go" data-to="#photo/${p.id}">
       <img data-full="${p.id}" alt=""${imgStyle(p)}><span class="ov"><b>${cap(p)}${p.region ? ' · ' + esc(p.region) : ''}</b>${esc(p.title || '')}${p.title ? ' · ' : ''}${bandKo(p.band)}</span></button>`).join('')}</div>
     ${list.length > 1 ? `<div class="dots">${list.map((_, i) => `<i${i ? '' : ' class="on"'}></i>`).join('')}</div>` : ''}</div>`;
@@ -136,7 +139,7 @@ function vOnboard() {
 /* ── 홈: 검색 · 오늘의 추억 · 다시보는 추억 앨범 ── */
 function vHome(b) {
   return `<section class="view">${homeHeader()}
-  ${searchBox()}${agesBar(b, 'home')}
+  ${agesBar(b, 'home')}${searchBox()}
   ${albumSection(b)}</section>${dock()}`;
 }
 /* 지금 홈에서 고른 나이대 (#home/30 · #home/all · 없으면 지금 나이대) */
@@ -156,10 +159,13 @@ function archiveSection(b) {
     ${tops.map(f => `<button class="fold" type="button" data-act="go" data-to="#f/${f.id}" data-lp="folder:${f.id}">${ph(folderCover(f))}<p>${esc(f.name)}</p><small>${photosIn(f.id).length}장</small></button>`).join('')}
     <button class="fold add" type="button" data-act="newFolder" data-band="${b}">${icon('plus')}새 폴더</button></div>`
     : emptyCard(`아직 ${bandKo(b)}의 사진이 없어요`, `${bandRange(b)}에 찍은 사진을 가져오면 날짜를 보고 여기로 모아요.`, `<button class="btn gold" type="button" data-act="go" data-to="#import" style="margin:0 auto">${icoPlain('images', '', 'ph-duotone')}사진 가져오기</button>`);
-  const cat = st.homeCat && all.some(p => photoCats(p).has(st.homeCat)) ? st.homeCat : '';
+  const catNames = new Set(topFolders(b).map(f => f.name));
+  const cat = st.homeCat && (catNames.has(st.homeCat) || all.some(p => photoCats(p).has(st.homeCat))) ? st.homeCat : '';
   const inCat = cat ? all.filter(p => photoCats(p).has(cat)) : [];
-  return `${catRow(all, cat)}${statLine()}
-  ${cat ? `<div class="row"><h2>${bandKo(b)} · ${esc(cat)} <small>${inCat.length}장</small></h2><button class="chip" type="button" data-act="homeCat" data-c="">전체 보기</button></div>${photoGrid(inCat, false)}`
+  const catFolder = cat ? topFolders(b).find(f => f.name === cat) : null;
+  return `${catRow(all, cat, b)}${statLine()}
+  ${cat ? `<div class="row"><h2>${bandKo(b)} · ${esc(cat)} <small>${inCat.length}장</small></h2><span style="display:flex;gap:6px">${catFolder ? `<button class="chip goldf" type="button" data-act="importTo" data-id="${catFolder.id}">${icoPlain('plus', 's')}사진 넣기</button>` : ''}<button class="chip" type="button" data-act="homeCat" data-c="">전체 보기</button></span></div>
+    ${inCat.length ? photoGrid(inCat, false) : `<p class="note" style="margin:0 18px 14px">아직 ‘${esc(cat)}’ 폴더에 사진이 없어요. ‘사진 넣기’로 갤러리에서 바로 넣거나, 다른 사진을 꾹 눌러 ‘복사’로 넣을 수 있어요.</p>`}`
     : `<div class="row"><h2>${bandKo(b)}의 기록 <small>${all.length}장</small></h2><button class="chip goldf" type="button" data-act="newFolder" data-band="${b}">${icoPlain('plus', 's')}폴더 추가</button></div>
   ${tiles}`}`;
 }
@@ -223,7 +229,8 @@ function vFolder(id) {
   const title = `${bandLabel(f.band)} › ${f.parentId ? esc(top.name) + ' › ' : ''}${esc(f.name)}`;
   return `<section class="view">${header(title, { back: '#me/' + f.band, right: `<button class="ib" type="button" data-act="folderMenu" data-id="${f.id}" aria-label="폴더 메뉴">${icon('dots-three-outline')}</button>` })}
     ${bgmBar(f.musicId, 'folder', f.id)}${chips}
-    ${list.length ? list.map(p => memCard(p, f.id)).join('') : emptyCard('이 폴더에 사진이 없어요', '사진을 꾹 눌러 ‘복사’나 ‘이동’으로 넣을 수 있어요.<br>복사해도 사진은 1장 그대로예요.')}</section>${dock()}`;
+    <div style="padding:0 16px 10px"><button class="btn full" type="button" data-act="importTo" data-id="${f.id}">${icoPlain('images', '', 'ph-duotone')}갤러리에서 이 폴더로 사진 가져오기</button></div>
+    ${list.length ? list.map(p => memCard(p, f.id)).join('') : emptyCard('이 폴더에 사진이 없어요', '위 버튼으로 갤러리에서 바로 넣거나, 다른 사진을 꾹 눌러 ‘복사’나 ‘이동’으로 넣을 수 있어요.<br>복사해도 사진은 1장 그대로예요.')}</section>${dock()}`;
 }
 
 /* ── All 탭: 같은 이름 폴더 합쳐 보기 ── */
@@ -287,6 +294,7 @@ function vImport() {
       <div class="empty-card" style="border-style:solid"><div class="orb">${icon('check-circle')}</div><h3>${d.count}장을 가져왔어요</h3>
       <p>${d.bands.map(([b, n]) => `${bandKo(b)} ${n}장`).join(' · ')}</p></div>
       ${d.folders.length ? `<div class="res">만들어지거나 채워진 폴더<br>${d.folders.map(([n, c]) => `<b>${esc(n)}</b> ${c}장`).join(', ')}</div>` : '<p class="note">자동 분류를 끄고 가져와서 각 나이대의 All 폴더에만 들어갔어요.</p>'}
+      <p class="note">${icon('map-pin', 's')} 위치 정보가 있는 사진 <b>${d.geo || 0}장</b> / ${d.count}장${d.count && !d.geo ? ' · 위치가 없어 아카이빙 맵에 핀이 꽂히지 않아요. 안드로이드 사진 선택 창은 위치 정보를 지우고 보내는 경우가 있어요. 폴더 메뉴의 ‘장소 정하기’로 직접 정할 수 있어요.' : ''}</p>
       ${d.noDate ? `<p class="note">${icon('calendar-x', 's')} 촬영 날짜가 없는 사진 ${d.noDate}장은 파일 날짜로 나이대를 정했어요. 사진을 열어 ‘나이대 바꾸기’로 고칠 수 있어요.</p>` : ''}
       ${d.aiFail ? '<p class="note">AI 모델을 불러오지 못해 날짜·위치로만 정리했어요. 인터넷 연결 후 각 나이대 All 폴더의 ‘분류’로 다시 할 수 있어요.</p>' : ''}
       <div class="btns"><button class="btn" type="button" data-act="impReset">더 가져오기</button><button class="btn gold" type="button" data-act="go" data-to="#me/${d.goBand}">보러 가기</button></div></section>`;
@@ -297,6 +305,7 @@ function vImport() {
   return `<section class="view nodock">${header('가져오기', { back: '#home', right: n ? `<span class="chip">${n}장 선택</span>` : '' })}
     ${n ? `<div class="thumbs">${im.urls.slice(0, 7).map(u => `<div class="t"><img src="${u}" alt=""></div>`).join('')}${n > 7 ? `<div class="t more">+${n - 7}</div>` : ''}</div>` : ''}
     <div style="padding:0 16px 12px">${pick}</div>
+    <button class="opt" type="button" data-act="impTarget"${im.running ? ' disabled' : ''}><span>넣을 폴더<small>${im.target ? `‘${esc(im.target)}’ 폴더에 넣어요 (사진 날짜의 나이대마다 같은 이름 폴더)` : '자동 분류 (사진 내용·장소를 보고 폴더를 골라요)'}</small></span><span class="chip${im.target ? ' goldf' : ''}">${im.target ? esc(im.target) : '자동'}</span></button>
     ${n ? '' : '<p class="note">안드로이드는 고르는 창에서 구글 포토 사진도 선택할 수 있어요. 카톡으로 받은 사진은 갤러리의 KakaoTalk 폴더에 있어요.</p>'}
     <button class="opt" type="button" data-act="impOpt" data-k="autoCls"${im.running ? ' disabled' : ''}><span>폴더 자동 분류<small>사진 내용·장소를 보고 폴더를 만들어 넣어요 (무료 AI, 휴대폰 안에서 처리)</small></span><i class="tg" role="switch" aria-checked="${im.autoCls}"></i></button>
     <button class="opt" type="button" data-act="impOpt" data-k="autoTxt"${im.running ? ' disabled' : ''}><span>제목·내용 자동 생성<small>날짜·장소·사진 속 낱말로 문장을 만들어요</small></span><i class="tg" role="switch" aria-checked="${im.autoTxt}"></i></button>

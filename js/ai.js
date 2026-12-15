@@ -191,5 +191,5 @@ window.AI = (() => {
     return { title, content };
   }
 
-  return { load, analyze, compose, region, areaOf, HOMES, isReady: () => !!(net && det) };
+  return { load, analyze, compose, region, areaOf, HOMES, REGIONS, isReady: () => !!(net && det) };
 })();

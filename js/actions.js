@@ -262,6 +262,23 @@ const ACT = {
   /* 가져오기 */
   impOpt: el => { const k = el.dataset.k; st.imp[k] = !st.imp[k]; S.set({ [k]: st.imp[k] }); render(); },
   impRun: () => runImport(),
+  /* 폴더(또는 그 카테고리)에서 '사진 가져오기' → 가져오기 화면, 넣을 폴더가 정해진 채로 */
+  importTo: el => {
+    const f = st.folders.get(el.dataset.id); if (!f) return;
+    const top = f.parentId ? st.folders.get(f.parentId) || f : f;
+    if (st.imp && st.imp.done) st.imp = null;
+    vImport(); st.imp.target = top.name; go('#import');
+  },
+  impTarget: async () => {
+    const names = [...new Set([...st.folders.values()].filter(f => !f.parentId).map(f => f.name))].sort(byName);
+    const k = await listPick('어느 폴더에 넣을까요?', '사진 날짜로 나이대가 정해지고, 그 나이대의 같은 이름 폴더에 들어가요. 없으면 새로 만들어요.',
+      [{ k: '__auto', label: '자동 분류', small: '사진 내용·장소를 보고 폴더를 골라요', icon: 'magic-wand' }, ...names.map(n => ({ k: n, label: n, icon: 'folder-simple' })), { k: '__new', label: '새 폴더 이름 적기', icon: 'folder-simple-plus' }]);
+    if (k == null) return;
+    if (k === '__auto') st.imp.target = '';
+    else if (k === '__new') { const n = await promptBox('새 폴더', '폴더 이름', '', '예: 동호회'); if (!n) return; st.imp.target = n.trim(); }
+    else st.imp.target = k;
+    render();
+  },
   impReset: () => { (st.imp?.urls || []).forEach(u => URL.revokeObjectURL(u)); st.imp = null; render(); },
   viewer: el => openViewer(el.dataset.id),
   origDrop: el => dropOriginal(el.dataset.id),
@@ -419,7 +436,7 @@ async function folderMenu(id) {
     { k: 'rename', icon: 'pencil-simple', label: '이름 바꾸기' }, { k: 'sub', icon: 'folder-simple-plus', label: '하위 폴더', em: f.parentId ? '2단계까지' : '안에 만들기', off: !!f.parentId },
     { k: 'music', icon: 'music-notes', label: '배경음악', em: f.musicId ? '바꾸기·빼기' : '넣기' }, { k: 'send', icon: 'paper-plane-tilt', label: '보내기', em: '사진 전체' },
     { k: 'public', icon: 'eye', label: '공개', em: '보기만 허용' }, { k: 'share', icon: 'users-three', label: '공유', em: '가져가기 허용' },
-    { k: 'del', icon: 'trash', label: '삭제', em: '폴더만 지움', warn: true }
+    { k: 'place', icon: 'map-pin', label: '장소 정하기', em: '아카이빙 맵' }, { k: 'del', icon: 'trash', label: '삭제', em: '폴더만 지움', warn: true }
   ]);
   if (!k) return;
   if (k === 'rename') { const n = await promptBox('이름 바꾸기', '새 폴더 이름', f.name); if (!n) return; f.name = n; await saveFolder(f); render(); }
@@ -431,6 +448,7 @@ async function folderMenu(id) {
     inp.click();
   }
   if (k === 'send') { if (!ps.length) return toast('보낼 사진이 없어요'); sendPhotos(ps.map(p => p.id)); }
+  if (k === 'place') placeForPhotos(ps, f.name);
   if (k === 'public' || k === 'share') { if (!ps.length) return toast('폴더에 사진이 없어요'); sharePhotos(ps.map(p => p.id), k === 'share' ? 'share' : 'public', f.name); }
   if (k === 'del') {
     if (!await confirmBox(`‘${f.name}’ 폴더를 지울까요?`, `${childFolders(id).length ? '하위 폴더도 함께 지워져요. ' : ''}사진은 지워지지 않고 나이대 All 폴더에 남아요.`, '폴더 지우기', true)) return;
@@ -823,7 +841,7 @@ async function runImport() {
   if (im.autoCls || im.autoTxt) {
     try { await AI.load(t => upd(t + ' (처음 한 번, 약 10MB)')); } catch (e) { aiFail = true; }
   }
-  const bands = {}, folders = {}; let noDate = 0, n = 0, failed = 0;
+  const bands = {}, folders = {}; let noDate = 0, n = 0, failed = 0, geo = 0;
   for (let i = 0; i < im.files.length; i++) {
     const file = im.files[i];
     upd(`사진 정리 중 · ${i + 1} / ${im.files.length}`, Math.round(i / im.files.length * 100));
@@ -838,9 +856,11 @@ async function runImport() {
       if (im.autoCls || im.autoTxt) {
         const a = await AI.analyze(prep.thumbCv, { region: reg, away: isAway(reg) });
         Object.assign(p, { category: a.category, labelsKo: a.labelsKo, persons: a.persons });
-        if (im.autoCls) { const fid = assignFolder(p, a); p.folderIds = [fid]; const nm = folderPathText(fid).split(' › ').slice(1).join(' › '); folders[nm] = (folders[nm] || 0) + 1; }
+        if (im.autoCls && !im.target) { const fid = assignFolder(p, a); p.folderIds = [fid]; const nm = folderPathText(fid).split(' › ').slice(1).join(' › '); folders[nm] = (folders[nm] || 0) + 1; }
         if (im.autoTxt) { const t = AI.compose(p); p.title = t.title; p.content = t.content; p.autoText = true; }
       }
+      if (im.target) { const tf = ensureFolder(band, im.target); p.folderIds = [tf.id]; folders[im.target] = (folders[im.target] || 0) + 1; }
+      if (p.lat != null) geo++;
       await DB.put('blobs', { id: p.id, orig: prep.orig, hi: prep.hi, full: prep.full, thumb: prep.thumb });
       p.keepOrig = !!prep.orig;
       await savePhoto(p);
@@ -850,10 +870,31 @@ async function runImport() {
   const bl = Object.entries(bands).map(([b, c]) => [+b, c]).sort((a, b) => a[0] - b[0]);
   const goBand = (bl.slice().sort((a, b) => b[1] - a[1])[0] || [curBand()])[0];
   (im.urls || []).forEach(u => URL.revokeObjectURL(u));
-  st.imp = { files: [], urls: [], running: false, status: '', prog: 0, autoCls: im.autoCls, autoTxt: im.autoTxt, keepOrig: im.keepOrig,
-    done: { count: n, bands: bl, folders: Object.entries(folders).sort((a, b) => b[1] - a[1]), noDate, aiFail, goBand } };
+  st.imp = { files: [], urls: [], running: false, status: '', prog: 0, autoCls: im.autoCls, autoTxt: im.autoTxt, keepOrig: im.keepOrig, target: '',
+    done: { count: n, bands: bl, folders: Object.entries(folders).sort((a, b) => b[1] - a[1]), noDate, aiFail, goBand, geo } };
   render();
   if (failed) toast(`${failed}장은 열 수 없는 형식이라 건너뛰었어요`, 4000);
+}
+
+/* ── 장소 정하기: 위치 정보가 없는 사진에 지역을 정해 아카이빙 맵에 핀이 꽂히게 ──
+   (안드로이드 사진 선택 창은 사진의 위치 정보를 지우고 보내는 경우가 있어요) */
+const REGION_OPTS = () => AI.REGIONS.filter(r => !['해운대', '광안리'].includes(r.name));
+async function placeForPhotos(ps, label) {
+  if (!ps.length) return toast('사진이 없어요');
+  const none = ps.filter(p => p.lat == null);
+  const area = await listPick(`‘${label}’ 장소 정하기`, `위치가 없는 사진 ${none.length}장 · 전체 ${ps.length}장`, [{ k: 'kr', label: '국내', icon: 'map-trifold' }, { k: 'world', label: '해외', icon: 'globe-hemisphere-east' }]);
+  if (!area) return;
+  const opts = REGION_OPTS().filter(r => area === 'kr' ? r.area !== '해외' : r.area === '해외');
+  const k = await listPick('어디에서 찍었나요?', '', opts.map(r => ({ k: r.name, label: r.name, small: r.area, icon: 'map-pin' }))); if (!k) return;
+  let target = none;
+  if (none.length < ps.length) {
+    const w = await listPick('어느 사진에 넣을까요?', '', [{ k: 'none', label: `위치가 없는 사진만 (${none.length}장)`, icon: 'map-pin' }, { k: 'all', label: `모든 사진 (${ps.length}장)`, small: '이미 있는 위치도 바꿔요', icon: 'images' }]);
+    if (!w) return; if (w === 'all') target = ps;
+  }
+  if (!target.length) return toast('모든 사진에 이미 위치가 있어요');
+  const r = AI.REGIONS.find(x => x.name === k), b0 = r.boxes[0], lat = (b0[0] + b0[1]) / 2, lng = (b0[2] + b0[3]) / 2;
+  for (const p of target) { p.lat = lat; p.lng = lng; p.region = r.name; p.geoManual = true; await savePhoto(p); }
+  toast(`${target.length}장을 ‘${r.name}’으로 정했어요. 아카이빙 맵에 핀이 꽂혀요`, 3200); render();
 }
 
 /* ── 유튜브 (무료 키) ── */
@@ -914,12 +955,13 @@ if (navigator.getInstalledRelatedApps) navigator.getInstalledRelatedApps().then(
     navigator.serviceWorker.register('sw.js').then(reg => {
       document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
     }).catch(() => {});
-    let reloaded = false;
+    /* 새 판이 자리 잡으면 바로 새로고침하지 않고 위에 안내 띠만 (주소록·사진을 고르고 돌아오는 순간 새로고침되면 고른 것이 사라졌어요) */
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!hadSW || reloaded) return;
-      const a = document.activeElement;
-      if (a && /INPUT|TEXTAREA/.test(a.tagName)) return;   /* 글을 쓰는 중이면 다음에 열 때 */
-      reloaded = true; location.reload();
+      if (!hadSW || document.querySelector('.updbar')) return;
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'updbar';
+      b.innerHTML = `${icoPlain('arrow-clockwise', 's', 'ph-bold')}새 버전이 준비됐어요 · 눌러서 새로 고침`;
+      b.addEventListener('click', () => location.reload());
+      document.body.appendChild(b);
     });
   }
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});

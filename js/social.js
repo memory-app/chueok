@@ -246,7 +246,7 @@ function vMap() {
     ${places.length ? `<div class="row"><h2>다녀온 순서 <small>점선 = 이동 경로</small></h2></div>
       <div class="plist">${places.map(p => `<button class="place" type="button" data-act="go" data-to="#search/${encodeURIComponent(p.name)}">${ph(p.cover)}
         <span class="f"><b>${esc(p.name)}</b><small>${p.first < Infinity ? fmtMonth(p.first) : '날짜 없음'} · 사진 ${p.n}장</small></span><span class="tag real">${bandLabel(p.band)}</span></button>`).join('')}</div>`
-      : emptyCard('위치가 있는 사진이 아직 없어요', '휴대폰 카메라의 ‘위치 태그’를 켜고 찍은 사진을 가져오면, 찍은 곳에 금색 핀이 자동으로 꽂혀요.')}
+      : emptyCard('위치가 있는 사진이 아직 없어요', `휴대폰 카메라의 ‘위치 태그’를 켜고 찍은 사진을 가져오면, 찍은 곳에 금색 핀이 자동으로 꽂혀요.${st.photos.size ? '<br><br>위치 태그를 켜고 찍었는데도 안 나오면: 안드로이드 사진 선택 창이 위치 정보를 지우고 보내는 경우가 있어요. <b>내 보관소 › 폴더 › 메뉴(⋯) › 장소 정하기</b>로 찍은 곳을 직접 정하면 핀이 꽂혀요.' : ''}`)}
   </section>${dock()}`;
 }
 let geoP = null;

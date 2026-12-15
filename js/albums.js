@@ -11,20 +11,26 @@ function albums() {
     l = l.filter(a => a.items && a.items.length).map(a => ({ ...a, band: a.band ?? curBand() }));
     S.set({ albums: l, albumsV2: true });
   }
+  /* '지난 추억'도 앨범처럼 순서를 바꿀 수 있게 목록에 자리 하나 (모든 나이대에 보여요) */
+  if (!l.some(a => a.id === TODAY_ID)) { l.unshift({ id: TODAY_ID, items: [] }); S.set({ albums: l }); }
   return l;
 }
+const TODAY_ID = '__today';
 const saveAlbums = l => S.set({ albums: l });
 const albumOf = id => albums().find(a => a.id === id);
-const albumsOfBand = b => albums().filter(a => b === 'all' || a.band === b);
+const albumsOfBand = b => albums().filter(a => a.id === TODAY_ID || b === 'all' || a.band === b);
+const moveBtns = (id, i, n) => `<button class="ib sm" type="button" data-act="albumMove" data-id="${id}" data-d="-1" aria-label="위로"${i === 0 ? ' disabled' : ''}>${icoPlain('caret-up', '', 'ph-bold')}</button>
+      <button class="ib sm" type="button" data-act="albumMove" data-id="${id}" data-d="1" aria-label="아래로"${i === n - 1 ? ' disabled' : ''}>${icoPlain('caret-down', '', 'ph-bold')}</button>`;
 
 /* 홈: '00대의 추억' 줄(오른쪽 위 앨범 추가) · 지난 추억 · 내가 만든 앨범들 (모두 같은 액자 모양) */
 function albumSection(b) {
-  const l = albumsOfBand(b);
-  return `<div class="row"><h2>${b === 'all' ? '모든 나이대' : bandKo(b)}의 추억 <small>${l.length ? '앨범 ' + l.length + '개' : ''}</small></h2>
+  const l = albumsOfBand(b), mine = l.filter(a => a.id !== TODAY_ID).length;
+  return `<div class="row"><h2>${b === 'all' ? '모든 나이대' : bandKo(b)}의 추억 <small>${mine ? '앨범 ' + mine + '개' : ''}</small></h2>
       <button class="chip goldf" type="button" data-act="albumAdd" data-band="${b}">${icoPlain('plus', 's')}앨범 추가</button></div>
-    ${todayCard(b) || `<p class="note" style="margin:0 18px 10px">${b === 'all' ? '' : bandKo(b) + '에 '}가져온 사진이 아직 없어 지난 추억이 비어 있어요.</p>`}
-    ${l.map((a, i) => albumCard(a, i, l.length)).join('')}
-    ${l.length ? '' : `<p class="note" style="margin:10px 18px 14px">‘앨범 추가’를 누르면 ${b === 'all' ? '' : bandKo(b) + ' '}앨범이 생겨요. 앨범마다 사진을 ${ALBUM_MAX}장까지 넣을 수 있어요.</p>`}`;
+    ${l.map((a, i) => a.id === TODAY_ID
+      ? (todayCard(b, `<div class="actl">${moveBtns(TODAY_ID, i, l.length)}</div>`) || `<p class="note" style="margin:0 18px 10px">${b === 'all' ? '' : bandKo(b) + '에 '}가져온 사진이 아직 없어 지난 추억이 비어 있어요.</p>`)
+      : albumCard(a, i, l.length)).join('')}
+    ${mine ? '' : `<p class="note" style="margin:10px 18px 14px">‘앨범 추가’를 누르면 ${b === 'all' ? '' : bandKo(b) + ' '}앨범이 생겨요. 앨범마다 사진을 ${ALBUM_MAX}장까지 넣을 수 있어요.</p>`}`;
 }
 function albumCard(a, i, n) {
   const add = a.items.length < ALBUM_MAX ? `<label class="slide aadd" aria-label="${esc(a.name)} 앨범에 사진 넣기">
@@ -34,8 +40,7 @@ function albumCard(a, i, n) {
   return `<div class="frame today alb">${FRAME_CN}
     <div class="lbl">${icoPlain('sparkle', 's', 'ph-fill')}${esc(a.name)}${icoPlain('sparkle', 's', 'ph-fill')}</div>
     <div class="actl">
-      <button class="ib sm" type="button" data-act="albumMove" data-id="${a.id}" data-d="-1" aria-label="위로"${i === 0 ? ' disabled' : ''}>${icoPlain('caret-up', '', 'ph-bold')}</button>
-      <button class="ib sm" type="button" data-act="albumMove" data-id="${a.id}" data-d="1" aria-label="아래로"${i === n - 1 ? ' disabled' : ''}>${icoPlain('caret-down', '', 'ph-bold')}</button>
+      ${moveBtns(a.id, i, n)}
       <button class="ib sm" type="button" data-act="albumMenu" data-id="${a.id}" aria-label="${esc(a.name)} 앨범 메뉴">${icon('dots-three')}</button></div>
     <div class="slides" data-slides>${a.items.map((pid, k) => `<button class="slide" type="button" data-act="albumItem" data-al="${a.id}" data-id="${pid}">
       <img data-full="${pid}" alt=""><span class="ov"><b>${k + 1} / ${a.items.length}</b>${esc(bandKo(a.band))} · ${esc(a.name)}</span></button>`).join('')}${add}</div>
@@ -96,7 +101,7 @@ Object.assign(ACT, {
   },
   /* 위·아래로: 지금 보이는 나이대의 앨범끼리 자리를 바꿔요 */
   albumMove: el => {
-    const l = albums(), b = homeBand(), vis = l.filter(a => b === 'all' || a.band === b);
+    const l = albums(), b = homeBand(), vis = l.filter(a => a.id === TODAY_ID || b === 'all' || a.band === b);
     const i = vis.findIndex(a => a.id === el.dataset.id), j = i + (+el.dataset.d);
     if (i < 0 || j < 0 || j >= vis.length) return;
     const gi = l.indexOf(vis[i]), gj = l.indexOf(vis[j]);
